@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Bomber Pig — весёлая фермерская аркада по классическим правилам Bomberman."
+    />
+    <meta name="theme-color" content="#f6c453" />
+    <title>Bomber Pig — ферма на взводе</title>
+    <link rel="preload" as="image" href="./assets/kenney/tiny-farm/tilemap.png" />
+    <link rel="preload" as="image" href="./assets/kenney/animals/pig.png" />
+    <link rel="preload" as="image" href="./assets/kenney/animals/goat.png" />
+    <link rel="preload" as="image" href="./assets/maeve/chicken-red.png" />
+    <link rel="preload" as="image" href="./assets/maeve/cow-male-brown.png" />
+    <link rel="preload" as="image" href="./assets/maeve/spring-crops.png" />
+    <link rel="preload" as="image" href="./assets/maeve/fences.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="farm-sky" aria-hidden="true">
+      <span class="cloud cloud-one"></span>
+      <span class="cloud cloud-two"></span>
+      <span class="sun"></span>
+    </div>
+
+    <main class="page-shell">
+      <header class="brand-bar">
+        <a class="brand" href="./" aria-label="Bomber Pig — на главную">
+          <span class="brand-pig" aria-hidden="true"><i></i></span>
+          <span class="brand-copy">
+            <strong>BOMBER <em>PIG</em></strong>
+            <small>ФЕРМА НА ВЗВОДЕ</small>
+          </span>
+        </a>
+        <div class="header-actions">
+          <span class="classic-badge">КЛАССИЧЕСКИЙ РЕЖИМ</span>
+          <button class="icon-button" id="soundButton" type="button" aria-label="Выключить звук" title="Звук">♪</button>
+          <button class="icon-button" id="pauseButton" type="button" aria-label="Пауза" title="Пауза">Ⅱ</button>
+        </div>
+      </header>
+
+      <div class="play-layout">
+        <section class="game-card" aria-label="Игровое поле Bomber Pig">
+          <div class="level-bar">
+            <label class="level-select-wrap" for="levelSelect">
+              <span>КАРТА</span>
+              <select id="levelSelect" aria-label="Выбрать уровень"></select>
+            </label>
+            <div class="level-copy">
+              <strong id="levelName">Первый загон</strong>
+              <span id="levelTagline">Спокойная разминка у старого забора</span>
+            </div>
+            <label class="player-name-wrap" for="playerName">
+              <span>ИГРОК</span>
+              <input id="playerName" type="text" maxlength="12" value="Хрю" autocomplete="nickname" />
+            </label>
+          </div>
+          <div class="hud" aria-live="polite">
+            <div class="hud-item">
+              <span class="hud-icon heart">♥</span>
+              <span><small>ЖИЗНИ</small><strong id="livesValue">3</strong></span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-icon bomb-dot"></span>
+              <span><small>БОМБЫ</small><strong id="bombsValue">1</strong></span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-icon flame">♨</span>
+              <span><small>ОГОНЬ</small><strong id="rangeValue">2</strong></span>
+            </div>
+            <div class="hud-item hud-score">
+              <span><small>СЧЁТ</small><strong id="scoreValue">00000</strong></span>
+            </div>
+            <div class="hud-item">
+              <span><small>ВРЕМЯ</small><strong id="timeValue">03:00</strong></span>
+            </div>
+            <div class="hud-item">
+              <span><small>ВРЕДИТЕЛИ</small><strong id="enemiesValue">3</strong></span>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="gameCanvas" width="624" height="528" tabindex="0" aria-label="Игровая карта фермы"></canvas>
+            <div class="game-overlay is-visible" id="gameOverlay">
+              <div class="overlay-panel">
+                <span class="overlay-kicker" id="overlayKicker">УРОЖАЙ ПОД УГРОЗОЙ</span>
+                <h1 id="overlayTitle">Пора навести<br /><em>хрю-порядок!</em></h1>
+                <p id="overlayText">Разнеси тюки сена, прогони вредителей и найди ворота с фермы.</p>
+                <button class="primary-button" id="overlayButton" type="button">
+                  <span>▶</span> НАЧАТЬ ИГРУ
+                </button>
+                <div class="quick-rules">
+                  <span>💣 Бомбы взрываются крестом</span>
+                  <span>🌾 Сено скрывает усиления</span>
+                  <span>🚪 Ворота откроются после победы</span>
+                </div>
+              </div>
+            </div>
+            <div class="toast" id="gameToast" role="status"></div>
+          </div>
+        </section>
+
+        <section class="below-game">
+          <div class="mission-card">
+            <span class="mission-number" id="missionNumber">1</span>
+            <div>
+              <small>ТЕКУЩАЯ ЗАДАЧА</small>
+              <strong id="missionText">Очисти ферму и найди выход</strong>
+            </div>
+          </div>
+          <article class="leaderboard-card" aria-labelledby="leaderboardTitle">
+            <header>
+              <div>
+                <small>ЛУЧШИЕ ФЕРМЕРЫ</small>
+                <h2 id="leaderboardTitle">Рейтинг: <span id="rankingLevelName">Первый загон</span></h2>
+              </div>
+              <span class="ranking-badge">ТОП-5</span>
+            </header>
+            <table>
+              <thead><tr><th>№</th><th>Игрок</th><th>Очки</th><th>Время</th></tr></thead>
+              <tbody id="leaderboardList">
+                <tr class="empty-ranking"><td colspan="4">Здесь появится первая победа</td></tr>
+              </tbody>
+            </table>
+          </article>
+          <div class="keyboard-help" aria-label="Управление с клавиатуры">
+            <div>
+              <span class="key-group"><kbd>W</kbd><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></span>
+              <p><strong>ДВИЖЕНИЕ</strong><small>или стрелки</small></p>
+            </div>
+            <div>
+              <kbd class="space-key">ПРОБЕЛ</kbd>
+              <p><strong>ПОСТАВИТЬ БОМБУ</strong><small>не стой рядом!</small></p>
+            </div>
+            <div>
+              <kbd>P</kbd>
+              <p><strong>ПАУЗА</strong><small>передохни</small></p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="touch-controls" aria-label="Сенсорное управление">
+        <div class="d-pad" aria-label="Кнопки движения">
+          <button type="button" data-direction="up" aria-label="Вверх">▲</button>
+          <button type="button" data-direction="left" aria-label="Влево">◀</button>
+          <button type="button" data-direction="down" aria-label="Вниз">▼</button>
+          <button type="button" data-direction="right" aria-label="Вправо">▶</button>
+        </div>
+        <button class="touch-bomb" id="touchBomb" type="button" aria-label="Поставить бомбу"><span>💣</span> БОМБА</button>
+      </section>
+    </main>
+
+    <footer>
+      <span>Сделано с заботой о свинках</span>
+      <span>Графика: <a href="https://kenney.nl" target="_blank" rel="noreferrer">Kenney</a> и <a href="https://maevedevs.itch.io/farm-rpg" target="_blank" rel="noreferrer">Maeve Devs</a></span>
+      <span>Bomber Pig · локальная версия 0.7</span>
+    </footer>
+
+    <script type="module" src="./src/game.js"></script>
+  </body>
+</html>

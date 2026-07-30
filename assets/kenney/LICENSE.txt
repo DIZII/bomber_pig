@@ -1,0 +1,14 @@
+Kenney game assets
+
+Tiny Farm 1.0 and Animal Pack Remastered
+Created and distributed by Kenney (https://kenney.nl)
+
+License: Creative Commons Zero (CC0 1.0 Universal)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+These assets are free to use in personal, educational, and commercial projects.
+Attribution is not required. Credit to Kenney is included voluntarily.
+
+Source pages:
+https://kenney.nl/assets/tiny-farm
+https://kenney.nl/assets/animal-pack-remastered
