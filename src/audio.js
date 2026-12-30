@@ -30,12 +30,14 @@ export function notesAt(step, transpose = 0) {
 export function createAudio() {
   let audio = null;
   let master = null;
+  let music = null;
   let hiss = null;
   let muted = false;
+  let musicOff = false;
   let step = 0;
   let nextStepAt = 0;
 
-  function tone(frequency, duration, { type = "triangle", volume = 0.1, delay = 0, slideTo = null, at = null } = {}) {
+  function tone(frequency, duration, { type = "triangle", volume = 0.1, delay = 0, slideTo = null, at = null, output = master } = {}) {
     if (!audio) return;
     const start = (at ?? audio.currentTime) + delay;
     const oscillator = audio.createOscillator();
@@ -46,12 +48,12 @@ export function createAudio() {
     gain.gain.setValueAtTime(0.0001, start);
     gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    oscillator.connect(gain).connect(master);
+    oscillator.connect(gain).connect(output);
     oscillator.start(start);
     oscillator.stop(start + duration + 0.02);
   }
 
-  function noise(duration, { volume = 0.2, from = 900, to = 90, delay = 0, at = null } = {}) {
+  function noise(duration, { volume = 0.2, from = 900, to = 90, delay = 0, at = null, output = master } = {}) {
     if (!audio) return;
     const start = (at ?? audio.currentTime) + delay;
     const source = audio.createBufferSource();
@@ -64,7 +66,7 @@ export function createAudio() {
     filter.frequency.exponentialRampToValueAtTime(to, start + duration);
     gain.gain.setValueAtTime(volume, start);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-    source.connect(filter).connect(gain).connect(master);
+    source.connect(filter).connect(gain).connect(output);
     source.start(start);
     source.stop(start + duration);
   }
@@ -103,6 +105,9 @@ export function createAudio() {
         audio = new AudioContext();
         master = audio.createGain();
         master.gain.value = muted ? 0 : MASTER_VOLUME;
+        music = audio.createGain();
+        music.gain.value = musicOff ? 0 : 1;
+        music.connect(master);
         // Chained bombs overlap, so the sum is squeezed instead of crackling.
         master.connect(audio.createDynamicsCompressor()).connect(audio.destination);
         hiss = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
@@ -115,6 +120,11 @@ export function createAudio() {
       muted = value;
       if (master) master.gain.value = muted ? 0 : MASTER_VOLUME;
     },
+    /** Silences the tune at once, including notes already booked; other sounds stay. */
+    setMusicOff(value) {
+      musicOff = value;
+      if (music) music.gain.value = musicOff ? 0 : 1;
+    },
     play(name) {
       if (!muted) sounds[name]?.();
     },
@@ -124,13 +134,13 @@ export function createAudio() {
     },
     /** Call every frame of a running round; it books the next notes a little ahead. */
     updateMusic({ hurry = false, transpose = 0 } = {}) {
-      if (!audio || muted || audio.state !== "running") return;
+      if (!audio || muted || musicOff || audio.state !== "running") return;
       if (nextStepAt < audio.currentTime) nextStepAt = audio.currentTime + 0.05;
       while (nextStepAt < audio.currentTime + LOOKAHEAD_SECONDS) {
         const { melody, bass, tick } = notesAt(step, transpose);
-        if (melody) tone(frequencyOf(melody), 0.26, { volume: 0.045, at: nextStepAt });
-        if (bass) tone(frequencyOf(bass), 0.3, { volume: 0.08, at: nextStepAt });
-        if (tick) noise(0.04, { volume: 0.014, from: 7000, to: 4000, at: nextStepAt });
+        if (melody) tone(frequencyOf(melody), 0.26, { volume: 0.045, at: nextStepAt, output: music });
+        if (bass) tone(frequencyOf(bass), 0.3, { volume: 0.08, at: nextStepAt, output: music });
+        if (tick) noise(0.04, { volume: 0.014, from: 7000, to: 4000, at: nextStepAt, output: music });
         step += 1;
         nextStepAt += STEP_SECONDS / (hurry ? HURRY : 1);
       }

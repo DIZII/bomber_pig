@@ -49,6 +49,7 @@ const exitButton = document.querySelector("#exitButton");
 const dPad = document.querySelector("#dPad");
 const pauseButton = document.querySelector("#pauseButton");
 const soundButton = document.querySelector("#soundButton");
+const musicButton = document.querySelector("#musicButton");
 const touchBomb = document.querySelector("#touchBomb");
 const toast = document.querySelector("#gameToast");
 const levelMap = document.querySelector("#levelMap");
@@ -79,6 +80,7 @@ const PROGRESS_STORAGE_KEY = "bomberPigProgress:v1";
 const PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName";
 const SELECTED_LEVEL_STORAGE_KEY = "bomberPigSelectedLevel";
 const MUTED_STORAGE_KEY = "bomberPigMuted";
+const MUSIC_OFF_STORAGE_KEY = "bomberPigMusicOff";
 const game = {
   state: "menu",
   levelIndex: 0,
@@ -103,6 +105,7 @@ const game = {
   queuedDirection: null,
   turnBufferTime: 0,
   muted: false,
+  musicOff: false,
   toastTimer: 0,
   resultShownAt: -Infinity,
 };
@@ -823,20 +826,40 @@ touchBomb.addEventListener("pointerdown", (event) => {
 function setMuted(muted) {
   game.muted = muted;
   audio.setMuted(muted);
-  soundButton.textContent = muted ? "×" : "♪";
-  soundButton.setAttribute("aria-label", muted ? "Включить звук" : "Выключить звук");
+  soundButton.textContent = muted ? "🔇" : "🔊";
+  soundButton.setAttribute("aria-label", muted ? "Включить все звуки" : "Выключить все звуки");
+}
+
+function setMusicOff(musicOff) {
+  game.musicOff = musicOff;
+  audio.setMusicOff(musicOff);
+  musicButton.classList.toggle("is-off", musicOff);
+  musicButton.setAttribute("aria-label", musicOff ? "Включить музыку" : "Выключить музыку");
+}
+
+function saveSoundSettings() {
+  try {
+    localStorage.setItem(MUTED_STORAGE_KEY, String(game.muted));
+    localStorage.setItem(MUSIC_OFF_STORAGE_KEY, String(game.musicOff));
+  } catch {
+    // Local persistence is optional.
+  }
+  if (game.state === "playing") canvas.focus({ preventScroll: true });
 }
 
 soundButton.addEventListener("click", () => {
   audio.unlock();
   setMuted(!game.muted);
-  try {
-    localStorage.setItem(MUTED_STORAGE_KEY, String(game.muted));
-  } catch {
-    // Local persistence is optional.
-  }
+  saveSoundSettings();
   audio.play("pickup");
-  if (game.state === "playing") canvas.focus({ preventScroll: true });
+});
+
+musicButton.addEventListener("click", () => {
+  audio.unlock();
+  setMusicOff(!game.musicOff);
+  // Asking for music while everything is silent means wanting to hear it.
+  if (!game.musicOff && game.muted) setMuted(false);
+  saveSoundSettings();
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -848,6 +871,7 @@ game.progress = loadProgress();
 try {
   game.playerName = normalizePlayerName(localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || "Хрю");
   setMuted(localStorage.getItem(MUTED_STORAGE_KEY) === "true");
+  setMusicOff(localStorage.getItem(MUSIC_OFF_STORAGE_KEY) === "true");
   const savedLevelId = localStorage.getItem(SELECTED_LEVEL_STORAGE_KEY);
   const savedLevelIndex = LEVELS.findIndex((level) => level.id === savedLevelId);
   if (savedLevelIndex >= 0 && isLevelUnlocked(game.progress, LEVELS, savedLevelIndex)) game.levelIndex = savedLevelIndex;

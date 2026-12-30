@@ -1253,3 +1253,19 @@ footer a {
 @media (max-height: 500px) {
   .level-map { margin-bottom: 10px; }
 }
+
+.icon-button { position: relative; padding: 0; }
+
+.icon-button.is-off { color: #a3a48c; }
+
+.icon-button.is-off::after {
+  position: absolute;
+  top: calc(50% - 1.5px);
+  left: 14%;
+  width: 72%;
+  height: 3px;
+  border-radius: 2px;
+  background: #d94a42;
+  content: "";
+  transform: rotate(-45deg);
+}
