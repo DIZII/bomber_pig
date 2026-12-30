@@ -5,6 +5,7 @@ export const TILE = 48;
 export const FLOOR = 0;
 export const WALL = 1;
 export const HAY = 2;
+const KEY_EXIT_DISTANCE = 5;
 
 export const keyOf = (col, row) => `${col},${row}`;
 
@@ -134,24 +135,32 @@ export function createLevel(seed = 1729, options = {}) {
     }
   }
 
-  const minimumHayCount = itemTypes.length + 1;
+  const minimumHayCount = itemTypes.length + (options.hasKey ? 2 : 1);
   for (const cell of shuffle(remainingFloorCells, random)) {
     if (hayCells.length >= minimumHayCount) break;
     grid[cell.row][cell.col] = HAY;
     hayCells.push(cell);
   }
 
+  // The map stays the same, but its secrets move when the caller passes a new seed.
+  const secrets = Number.isFinite(options.secretSeed) ? mulberry32(options.secretSeed) : random;
   const exitCandidates = hayCells
     .filter(({ col, row }) => col + row > 10)
     .sort((a, b) => (b.col + b.row) - (a.col + a.row));
-  const exitCell = exitCandidates[Math.floor(random() * Math.min(5, exitCandidates.length))] ?? hayCells[0];
+  const exitCell = exitCandidates[Math.floor(secrets() * Math.min(5, exitCandidates.length))] ?? hayCells[0];
 
   const itemCandidates = shuffle(
     hayCells.filter(({ col, row }) => keyOf(col, row) !== keyOf(exitCell.col, exitCell.row)),
-    random,
+    secrets,
   );
   const hidden = Object.create(null);
   hidden[keyOf(exitCell.col, exitCell.row)] = "exit";
+  if (options.hasKey) {
+    const distanceToExit = ({ col, row }) => Math.abs(col - exitCell.col) + Math.abs(row - exitCell.row);
+    const farIndex = itemCandidates.findIndex((cell) => distanceToExit(cell) >= KEY_EXIT_DISTANCE);
+    const [keyCell] = itemCandidates.splice(Math.max(0, farIndex), 1);
+    hidden[keyOf(keyCell.col, keyCell.row)] = "key";
+  }
   itemTypes.forEach((type, index) => {
     const cell = itemCandidates[index];
     if (cell) hidden[keyOf(cell.col, cell.row)] = type;

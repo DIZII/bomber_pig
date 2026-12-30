@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { COLS, ROWS, FLOOR, WALL, HAY, createLevel, keyOf, traceExplosion } from "../src/level.js";
 import { LEVELS } from "../src/levels.js";
+import { UPGRADE_LIMITS } from "../src/campaign.js";
 
 test("level has solid borders and classic indestructible pillars", () => {
   const { grid } = createLevel(1729);
@@ -112,16 +113,23 @@ test("all campaign levels have valid spawns, exits, and rising difficulty", () =
   }
   assert.ok(paddockWidths.size >= 3);
   assert.ok(levelsWithInteriorFences >= 4);
+  for (const config of LEVELS) {
+    const { grid } = createLevel(config.seed, config);
+    for (const fence of config.fences) {
+      const cells = fence.cols ? fence.cols.map((col) => [col, fence.row]) : fence.rows.map((row) => [fence.col, row]);
+      for (const [col, row] of cells) assert.equal(grid[row][col], WALL, `${config.id} lost its fence at ${col},${row}`);
+    }
+  }
   assert.ok(LEVELS[0].time > LEVELS.at(-1).time);
   assert.ok(LEVELS[0].enemySpawns.length < LEVELS.at(-1).enemySpawns.length);
   assert.ok(LEVELS[0].enemySpeed < LEVELS.at(-1).enemySpeed);
 });
 
-test("hard levels still have a fair start", () => {
-  for (const config of LEVELS.filter(({ id }) => id === "old-barn" || id === "night-fair")) {
+test("every level has a fair start, even with the longest carried fire", () => {
+  for (const config of LEVELS) {
     const level = createLevel(config.seed, config);
     const distances = floorDistances(level.grid, level.playerSpawn);
-    const blastRange = config.playerStart?.blastRange ?? 2;
+    const blastRange = UPGRADE_LIMITS.blastRange;
     const blastKeys = new Set(
       traceExplosion(level.grid, level.playerSpawn.col, level.playerSpawn.row, blastRange).map(({ col, row }) =>
         keyOf(col, row),
@@ -134,5 +142,24 @@ test("hard levels still have a fair start", () => {
       const distance = distances.get(keyOf(enemy.col, enemy.row)) ?? Infinity;
       assert.ok(distance >= 5, `${config.id} has an enemy too close to the starting pocket`);
     }
+  }
+});
+
+test("a new secret seed moves the key and gate but not the map", () => {
+  for (const config of LEVELS) {
+    const base = createLevel(config.seed, config);
+    const places = new Set();
+    for (let secretSeed = 1; secretSeed <= 40; secretSeed += 1) {
+      const level = createLevel(config.seed, { ...config, secretSeed });
+      assert.deepEqual(level.grid, base.grid);
+      const find = (name) => Object.entries(level.hidden).filter(([, value]) => value === name).map(([cell]) => cell);
+      assert.equal(find("key").length, 1);
+      assert.equal(find("exit").length, 1);
+      assert.equal(Object.keys(level.hidden).length, config.itemTypes.length + 2);
+      const [key, exit] = [find("key")[0], find("exit")[0]].map((cell) => cell.split(",").map(Number));
+      assert.ok(Math.abs(key[0] - exit[0]) + Math.abs(key[1] - exit[1]) >= 5, `${config.id} hides the key next to the gate`);
+      places.add(`${key}|${exit}`);
+    }
+    assert.ok(places.size > 5, `${config.id} repeats its hiding places`);
   }
 });

@@ -1,11 +1,18 @@
 import { COLS, ROWS, TILE, FLOOR, WALL, HAY, createLevel, keyOf, traceExplosion } from "./level.js";
 import { LEVELS } from "./levels.js";
+import { chooseEnemyMove } from "./enemy-ai.js";
+import {
+  UPGRADE_LIMITS,
+  completeLevel,
+  isLevelUnlocked,
+  loadoutForLevel,
+  normalizeProgress,
+} from "./campaign.js";
 import { KEY_DIRECTIONS, directionFromOffset, isGameKeyEvent } from "./input.js";
 import { addLeaderboardEntry, normalizePlayerName } from "./leaderboard.js";
 import {
   CARDINAL_DIRECTIONS,
   advanceStep,
-  chooseGridEnemyDirection,
   createGridActor,
   getActorCell,
   getRenderPosition,
@@ -55,6 +62,8 @@ const DIRECTION_NAMES = Object.freeze({
 });
 const TURN_BUFFER_SECONDS = 0.34;
 const RESULT_CLICK_GUARD_MS = 600;
+const COW_CHARGE_BOOST = 1.45;
+const ESCAPE_BONUS = 500;
 const overlay = document.querySelector("#gameOverlay");
 const overlayKicker = document.querySelector("#overlayKicker");
 const overlayTitle = document.querySelector("#overlayTitle");
@@ -66,7 +75,7 @@ const pauseButton = document.querySelector("#pauseButton");
 const soundButton = document.querySelector("#soundButton");
 const touchBomb = document.querySelector("#touchBomb");
 const toast = document.querySelector("#gameToast");
-const levelSelect = document.querySelector("#levelSelect");
+const levelMap = document.querySelector("#levelMap");
 const playerNameInput = document.querySelector("#playerName");
 const levelName = document.querySelector("#levelName");
 const levelTagline = document.querySelector("#levelTagline");
@@ -81,13 +90,16 @@ const hud = {
   range: document.querySelector("#rangeValue"),
   score: document.querySelector("#scoreValue"),
   time: document.querySelector("#timeValue"),
-  enemies: document.querySelector("#enemiesValue"),
+  key: document.querySelector("#keyValue"),
 };
 
 const controls = { up: false, down: false, left: false, right: false };
 const controlOrder = { up: 0, down: 0, left: 0, right: 0 };
 let controlSequence = 0;
-const LEADERBOARDS_STORAGE_KEY = "bomberPigLeaderboards:v1";
+// Scores from v1 were earned under other rules, so they are kept but not compared.
+const LEADERBOARDS_STORAGE_KEY = "bomberPigLeaderboards:v2";
+const OLD_LEADERBOARDS_STORAGE_KEY = "bomberPigLeaderboards:v1";
+const PROGRESS_STORAGE_KEY = "bomberPigProgress:v1";
 const PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName";
 const SELECTED_LEVEL_STORAGE_KEY = "bomberPigSelectedLevel";
 const MUTED_STORAGE_KEY = "bomberPigMuted";
@@ -96,6 +108,8 @@ const game = {
   levelIndex: 0,
   playerName: "Хрю",
   leaderboards: {},
+  progress: { completed: [], loadouts: {} },
+  hasKey: false,
   advanceAfterWin: false,
   grid: [],
   hidden: Object.create(null),
@@ -122,27 +136,40 @@ function setState(state) {
   game.state = state;
   // Styles show the level picker in the menu and the HUD during a round.
   document.body.dataset.screen = state === "playing" || state === "paused" ? "game" : "menu";
+  if (document.body.dataset.screen === "menu") {
+    game.toastTimer = 0;
+    toast.classList.remove("is-visible");
+  }
 }
 
 function currentLevel() {
   return LEVELS[game.levelIndex] ?? LEVELS[0];
 }
 
-function loadLeaderboards() {
+function readStored(key) {
   try {
-    const value = JSON.parse(localStorage.getItem(LEADERBOARDS_STORAGE_KEY) || "{}");
+    const value = JSON.parse(localStorage.getItem(key) || "{}");
     return value && typeof value === "object" ? value : {};
   } catch {
     return {};
   }
 }
 
-function saveLeaderboards() {
+function writeStored(key, value) {
   try {
-    localStorage.setItem(LEADERBOARDS_STORAGE_KEY, JSON.stringify(game.leaderboards));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // The game stays playable when browser storage is unavailable.
   }
+}
+
+function loadProgress() {
+  const stored = readStored(PROGRESS_STORAGE_KEY);
+  if (Array.isArray(stored.completed)) return normalizeProgress(stored, LEVELS);
+  // Levels won before the campaign existed stay open.
+  const oldScores = readStored(OLD_LEADERBOARDS_STORAGE_KEY);
+  const completed = LEVELS.filter(({ id }) => oldScores[id]?.length > 0).map(({ id }) => id);
+  return normalizeProgress({ completed }, LEVELS);
 }
 
 function formatClock(secondsValue) {
@@ -161,7 +188,7 @@ function renderLeaderboard() {
     row.className = "empty-ranking";
     const cell = document.createElement("td");
     cell.colSpan = 4;
-    cell.textContent = "Здесь появится первая победа";
+    cell.textContent = "Здесь появится первый побег";
     row.append(cell);
     leaderboardList.append(row);
     return;
@@ -179,41 +206,74 @@ function renderLeaderboard() {
   });
 }
 
+function updateMission() {
+  let text = "Найди в сене ключ и ворота";
+  if (game.hasKey) text = game.exit ? "Беги к воротам!" : "Ключ есть. Теперь найди ворота";
+  else if (game.exit) text = "Ворота найдены. Нужен ключ";
+  missionText.textContent = text;
+}
+
 function updateLevelInterface() {
   const level = currentLevel();
-  levelSelect.value = level.id;
-  levelName.textContent = level.name;
-  levelTagline.textContent = level.feature ?? level.tagline;
+  levelName.textContent = `${level.number}. ${level.name}`;
+  levelTagline.textContent = level.hint;
   missionNumber.textContent = String(level.number);
-  missionText.textContent = `${level.name}: ${level.objective ?? `победи ${level.enemySpawns.length} врагов и найди ворота`}`;
+  updateMission();
   renderLeaderboard();
+  renderLevelMap();
+}
+
+function renderLevelMap() {
+  levelMap.replaceChildren(...LEVELS.map((level, index) => {
+    const unlocked = isLevelUnlocked(game.progress, LEVELS, index);
+    const completed = game.progress.completed.includes(level.id);
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = unlocked ? level.icon : "🔒";
+    button.disabled = !unlocked;
+    button.title = unlocked ? level.name : "Сначала сбеги с предыдущего уровня";
+    button.setAttribute("aria-label", `Уровень ${level.number}. ${level.name}${unlocked ? "" : ", закрыт"}${completed ? ", пройден" : ""}`);
+    if (index === game.levelIndex) button.setAttribute("aria-current", "step");
+    item.classList.toggle("is-completed", completed);
+    button.addEventListener("click", () => selectLevel(index));
+    item.append(button);
+    return item;
+  }));
+}
+
+function selectLevel(index) {
+  game.levelIndex = index;
+  game.advanceAfterWin = false;
+  setState("menu");
+  try {
+    localStorage.setItem(SELECTED_LEVEL_STORAGE_KEY, currentLevel().id);
+  } catch {
+    // Local persistence is optional.
+  }
+  resetGame();
+  showLevelMenu();
 }
 
 function setSetupLocked(locked) {
-  levelSelect.disabled = locked;
   playerNameInput.disabled = locked;
 }
 
-function showLevelMenu({ focusButton = true } = {}) {
+function showLevelMenu() {
   const level = currentLevel();
-  const feature = level.feature ? ` ${level.feature}.` : "";
   showOverlay({
-    kicker: `УРОВЕНЬ ${level.number} ИЗ ${LEVELS.length}`,
-    title: `Карта<br /><em>${level.name}</em>`,
-    text: `${level.tagline}.${feature} Время: ${formatClock(level.time)}, вредителей: ${level.enemySpawns.length}.`,
-    button: "НАЧАТЬ УРОВЕНЬ",
-    focusButton,
+    kicker: `ПОБЕГ: УРОВЕНЬ ${level.number} ИЗ ${LEVELS.length}`,
+    title: `<em>${level.name}</em>`,
+    text: `${level.story} ${level.hint}`,
+    button: "БЕЖАТЬ",
   });
 }
 
 function makePlayer() {
-  const start = currentLevel().playerStart ?? {};
   return createGridActor(game.playerSpawn.col, game.playerSpawn.row, {
     radius: 0.3,
-    speed: start.speed ?? 3.55,
-    lives: start.lives ?? 3,
-    bombCapacity: start.bombCapacity ?? 1,
-    blastRange: start.blastRange ?? 2,
+    lives: 3,
+    ...loadoutForLevel(game.progress, currentLevel()),
     invulnerable: 0,
     facing: "down",
   });
@@ -221,7 +281,10 @@ function makePlayer() {
 
 function resetGame() {
   const levelConfig = currentLevel();
-  const levelState = createLevel(levelConfig.seed, levelConfig);
+  const levelState = createLevel(levelConfig.seed, {
+    ...levelConfig,
+    secretSeed: Math.floor(Math.random() * 2 ** 31),
+  });
   game.grid = levelState.grid;
   game.hidden = levelState.hidden;
   game.playerSpawn = levelState.playerSpawn;
@@ -236,6 +299,7 @@ function resetGame() {
   game.explosions = [];
   game.items = [];
   game.exit = null;
+  game.hasKey = false;
   game.score = 0;
   game.time = levelConfig.time;
   releaseControls();
@@ -265,7 +329,7 @@ function startGame() {
   playSound("start");
 }
 
-function showOverlay({ kicker, title, text, button, canExit = false, focusButton = true }) {
+function showOverlay({ kicker, title, text, button, canExit = false }) {
   overlayKicker.textContent = kicker;
   overlayTitle.innerHTML = title;
   overlayText.textContent = text;
@@ -273,7 +337,8 @@ function showOverlay({ kicker, title, text, button, canExit = false, focusButton
   exitButton.hidden = !canExit;
   overlay.classList.toggle("is-result", game.state === "won" || game.state === "lost");
   overlay.classList.add("is-visible");
-  if (focusButton) overlayButton.focus({ preventScroll: true });
+  levelMap.hidden = game.state === "paused";
+  overlayButton.focus({ preventScroll: true });
 }
 
 function hideOverlay() {
@@ -311,12 +376,14 @@ function exitToMenu() {
   showLevelMenu();
 }
 
-function finishGame(won) {
+function finishGame(won, { timeUp = false } = {}) {
   setState(won ? "won" : "lost");
   game.resultShownAt = performance.now();
   setSetupLocked(false);
   if (won) {
-    game.score += Math.ceil(game.time) * 10;
+    game.score += ESCAPE_BONUS + Math.ceil(game.time) * 10;
+    game.progress = completeLevel(game.progress, LEVELS, game.levelIndex, game.player);
+    writeStored(PROGRESS_STORAGE_KEY, game.progress);
     const result = addLeaderboardEntry(game.leaderboards, currentLevel().id, {
       name: game.playerName,
       score: game.score,
@@ -324,22 +391,23 @@ function finishGame(won) {
     });
     game.leaderboards = result.leaderboards;
     game.advanceAfterWin = game.levelIndex < LEVELS.length - 1;
-    saveLeaderboards();
+    writeStored(LEADERBOARDS_STORAGE_KEY, game.leaderboards);
     renderLeaderboard();
+    renderLevelMap();
     playSound("win");
     showOverlay({
-      kicker: "ФЕРМА СПАСЕНА",
-      title: "Вот это<br /><em>хрю-победа!</em>",
-      text: `Счёт: ${game.score.toLocaleString("ru-RU")}. Место в рейтинге уровня: ${result.placement}.`,
-      button: game.advanceAfterWin ? "СЛЕДУЮЩИЙ УРОВЕНЬ" : "СЫГРАТЬ ЕЩЁ",
+      kicker: game.advanceAfterWin ? "ВОРОТА ПОЗАДИ" : "ПОБЕГ УДАЛСЯ",
+      title: game.advanceAfterWin ? "Хрю стала<br /><em>ближе к свободе</em>" : "Хрю<br /><em>на свободе!</em>",
+      text: `${game.advanceAfterWin ? "Усиления остаются с тобой." : "Ферма осталась за холмом, впереди целый мир."} Счёт: ${game.score.toLocaleString("ru-RU")}. Место в рейтинге уровня: ${result.placement}.`,
+      button: game.advanceAfterWin ? "ДАЛЬШЕ" : "СЫГРАТЬ ЕЩЁ",
     });
   } else {
     game.advanceAfterWin = false;
     playSound("lose");
     showOverlay({
-      kicker: "НЕУРОЖАЙНЫЙ ДЕНЬ",
-      title: "Вот так<br /><em>свинство!</em>",
-      text: `Счёт: ${game.score.toLocaleString("ru-RU")}. Попробуй расчистить путь и не стой на линии огня.`,
+      kicker: timeUp ? "ФЕРМЕР ПРОСНУЛСЯ" : "ПОБЕГ СОРВАЛСЯ",
+      title: "Хрю вернули<br /><em>в загон</em>",
+      text: `Счёт: ${game.score.toLocaleString("ru-RU")}. ${timeUp ? "В следующий раз ищи ключ быстрее." : "Не стой на линии огня и держись подальше от сторожей."}`,
       button: "ЕЩЁ ПОПЫТКА",
     });
   }
@@ -358,7 +426,7 @@ function updateHud() {
   hud.bombs.textContent = String(game.player.bombCapacity);
   hud.range.textContent = String(game.player.blastRange);
   hud.score.textContent = String(game.score).padStart(5, "0");
-  hud.enemies.textContent = String(game.enemies.length);
+  hud.key.textContent = game.hasKey ? "ЕСТЬ" : "НЕТ";
   hud.time.textContent = formatClock(game.time);
 }
 
@@ -438,15 +506,19 @@ function updatePlayer(delta) {
 }
 
 function updateEnemies(delta) {
+  // Guards lose the trail for a moment after catching the pig.
+  const target = game.player.invulnerable > 0 ? null : getActorCell(game.player, { nearest: true });
   for (const enemy of game.enemies) {
-    let remainingDistance = enemy.speed * delta;
+    let remainingTime = delta;
     let steps = 0;
-    while (remainingDistance > 0 && steps < 4) {
+    while (remainingTime > 0 && steps < 4) {
       if (!enemy.moving) {
-        const direction = chooseGridEnemyDirection(enemy, canEnterCell, Math.random);
+        const { direction, alert } = chooseEnemyMove(enemy, target, canEnterCell);
+        enemy.alert = alert;
         if (!direction || !tryStartStep(enemy, direction, canEnterCell)) break;
       }
-      remainingDistance = advanceStep(enemy, remainingDistance);
+      const speed = enemy.speed * (enemy.alert && enemy.type === "cow" ? COW_CHARGE_BOOST : 1);
+      remainingTime = advanceStep(enemy, speed * remainingTime) / speed;
       steps += 1;
     }
   }
@@ -488,7 +560,8 @@ function detonate(bomb) {
       const hidden = game.hidden[key];
       if (hidden === "exit") {
         game.exit = { col: cell.col, row: cell.row };
-        showToast("Ворота найдены!");
+        showToast(game.hasKey ? "Ворота найдены! Беги!" : "Ворота найдены! Нужен ключ");
+        updateMission();
       } else if (hidden) {
         game.items.push({ col: cell.col, row: cell.row, type: hidden, age: 0 });
         newlyRevealed.add(key);
@@ -499,7 +572,7 @@ function detonate(bomb) {
 
   game.items = game.items.filter((item) => {
     const hit = cells.some((cell) => cell.col === item.col && cell.row === item.row);
-    return !hit || newlyRevealed.has(keyOf(item.col, item.row));
+    return !hit || item.type === "key" || newlyRevealed.has(keyOf(item.col, item.row));
   });
   game.explosions.push({ cells, time: 0.52, maxTime: 0.52 });
   playSound("explode");
@@ -582,14 +655,18 @@ function collectItems() {
   game.items = game.items.filter((item) => {
     if (item.col !== playerCell.col || item.row !== playerCell.row) return true;
     if (item.type === "bomb") {
-      game.player.bombCapacity = Math.min(6, game.player.bombCapacity + 1);
+      game.player.bombCapacity = Math.min(UPGRADE_LIMITS.bombCapacity, game.player.bombCapacity + 1);
       showToast("Больше бомб!");
     } else if (item.type === "flame") {
-      game.player.blastRange = Math.min(8, game.player.blastRange + 1);
+      game.player.blastRange = Math.min(UPGRADE_LIMITS.blastRange, game.player.blastRange + 1);
       showToast("Огонь стал мощнее!");
     } else if (item.type === "speed") {
-      game.player.speed = Math.min(4.45, game.player.speed + 0.34);
+      game.player.speed = Math.min(UPGRADE_LIMITS.speed, game.player.speed + 0.23);
       showToast("Копытца быстрее!");
+    } else if (item.type === "key") {
+      game.hasKey = true;
+      showToast(game.exit ? "Ключ у тебя! Беги к воротам" : "Ключ у тебя! Ищи ворота");
+      updateMission();
     }
     game.score += 200;
     playSound("pickup");
@@ -601,8 +678,8 @@ function checkExit() {
   if (!game.exit) return;
   const playerCell = cellAt(game.player);
   if (playerCell.col !== game.exit.col || playerCell.row !== game.exit.row) return;
-  if (game.enemies.length === 0) finishGame(true);
-  else if (game.toastTimer <= 0) showToast(`Сначала прогони вредителей: ${game.enemies.length}`);
+  if (game.hasKey) finishGame(true);
+  else if (game.toastTimer <= 0) showToast("Заперто. Найди ключ в сене");
 }
 
 function update(delta) {
@@ -610,7 +687,7 @@ function update(delta) {
   game.time -= delta;
   if (game.time <= 0) {
     game.time = 0;
-    finishGame(false);
+    finishGame(false, { timeUp: true });
     return;
   }
 
@@ -842,7 +919,7 @@ function drawExit() {
   if (!game.exit) return;
   const x = game.exit.col * TILE;
   const y = game.exit.row * TILE;
-  const open = game.enemies.length === 0;
+  const open = game.hasKey;
   ellipse(x + 24, y + 43, 19, 5, "rgba(41, 79, 44, .28)");
   drawSpriteFrame(art.maeveFences, 0, 0, 48, 48, x, y - 1, 48, 48, { alpha: 0.75 });
   roundedRect(x + 6, y + 6, 36, 37, 10, "#73402c");
@@ -861,9 +938,25 @@ function drawExit() {
   }
 }
 
+function drawKey(x, y) {
+  circle(x, y, 19 + Math.sin(game.animationTime * 5) * 2, "rgba(255, 240, 140, .5)");
+  circle(x, y, 16, "#fff8d1");
+  line(x - 3, y + 3, x + 9, y - 9, "#9a6416", 6);
+  line(x + 4, y - 4, x + 8, y, "#9a6416", 5);
+  circle(x - 5, y + 5, 7, "#9a6416");
+  line(x - 3, y + 3, x + 9, y - 9, "#f5b82e", 3);
+  line(x + 4, y - 4, x + 8, y, "#f5b82e", 2);
+  circle(x - 5, y + 5, 5, "#f5b82e");
+  circle(x - 5, y + 5, 2, "#fff8d1");
+}
+
 function drawItem(item) {
   const x = (item.col + 0.5) * TILE;
   const y = (item.row + 0.5) * TILE + Math.sin(game.animationTime * 4 + item.col) * 2;
+  if (item.type === "key") {
+    drawKey(x, y);
+    return;
+  }
   const color = item.type === "bomb" ? "#f46661" : item.type === "flame" ? "#f3a63c" : "#5cacc6";
   ellipse(x + 1, y + 12, 12, 4, "rgba(40, 80, 43, .25)");
   circle(x, y, 17, "#fff8d1");
@@ -998,6 +1091,12 @@ function drawEnemy(enemy) {
     }
   }
   context.restore();
+  if (enemy.alert) {
+    circle(x + 14, y - 25, 9, "#fff8d1");
+    circle(x + 14, y - 25, 7.5, "#d94a42");
+    line(x + 14, y - 29, x + 14, y - 25, "#ffffff", 2.5);
+    circle(x + 14, y - 21.5, 1.4, "#ffffff");
+  }
 }
 
 function draw() {
@@ -1152,28 +1251,13 @@ overlayButton.addEventListener("click", () => {
   // Keys mashed at the end of a round must not skip the result.
   if (performance.now() - game.resultShownAt < RESULT_CLICK_GUARD_MS) return;
   if (game.state === "won" && game.advanceAfterWin) {
-    game.levelIndex = Math.min(LEVELS.length - 1, game.levelIndex + 1);
-    levelSelect.value = currentLevel().id;
+    selectLevel(game.levelIndex + 1);
+    return;
   }
   startGame();
 });
 
 exitButton.addEventListener("click", exitToMenu);
-
-levelSelect.addEventListener("change", () => {
-  const nextIndex = LEVELS.findIndex((level) => level.id === levelSelect.value);
-  if (nextIndex < 0) return;
-  game.levelIndex = nextIndex;
-  setState("menu");
-  game.advanceAfterWin = false;
-  try {
-    localStorage.setItem(SELECTED_LEVEL_STORAGE_KEY, currentLevel().id);
-  } catch {
-    // Local persistence is optional.
-  }
-  resetGame();
-  showLevelMenu({ focusButton: false });
-});
 
 playerNameInput.addEventListener("change", () => {
   playerNameInput.value = normalizePlayerName(playerNameInput.value);
@@ -1207,20 +1291,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && game.state === "playing") togglePause(true);
 });
 
-for (const level of LEVELS) {
-  const option = document.createElement("option");
-  option.value = level.id;
-  option.textContent = `${level.number}. ${level.name}`;
-  levelSelect.append(option);
-}
-
-game.leaderboards = loadLeaderboards();
+game.leaderboards = readStored(LEADERBOARDS_STORAGE_KEY);
+game.progress = loadProgress();
 try {
   game.playerName = normalizePlayerName(localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || "Хрю");
   setMuted(localStorage.getItem(MUTED_STORAGE_KEY) === "true");
   const savedLevelId = localStorage.getItem(SELECTED_LEVEL_STORAGE_KEY);
   const savedLevelIndex = LEVELS.findIndex((level) => level.id === savedLevelId);
-  if (savedLevelIndex >= 0) game.levelIndex = savedLevelIndex;
+  if (savedLevelIndex >= 0 && isLevelUnlocked(game.progress, LEVELS, savedLevelIndex)) game.levelIndex = savedLevelIndex;
 } catch {
   game.playerName = "Хрю";
 }
