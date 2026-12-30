@@ -1076,16 +1076,17 @@ function drawEnemy(enemy) {
     roundedRect(3, 12 + Math.max(0, -walkWave(enemy, 15)) * 1.2, 7, 7, 3, "#6c432c");
     drawAnimal(art.goat, 0, -8, 43, 40);
   } else {
+    // Both sheets draw the side view facing left.
     if (enemy.type === "cow") {
-      const row = facing === "up" ? 1 : facing === "down" ? 2 : 0;
-      if (!drawSheetFrame(art.maeveCow, 32, 32, frame, row, -25, -25, 50, 50, { flipX: facing === "left" })) {
+      const row = facing === "down" ? 1 : facing === "up" ? 2 : 0;
+      if (!drawSheetFrame(art.maeveCow, 32, 32, frame, row, -25, -25, 50, 50, { flipX: facing === "right" })) {
         drawAnimal(art.cow, 0, -4, 42, 38);
       }
     } else {
       const row = facing === "up" ? 1 : 0;
       const wobble = moving ? Math.sin(enemy.progress * Math.PI * 2) * 0.05 : 0;
       context.rotate(wobble);
-      if (!drawSheetFrame(art.maeveChicken, 16, 16, frame, row, -21, -23, 42, 42, { flipX: facing === "left" })) {
+      if (!drawSheetFrame(art.maeveChicken, 16, 16, frame, row, -21, -23, 42, 42, { flipX: facing === "right" })) {
         drawAnimal(art.chicken, 0, -5, 39, 44);
       }
     }
