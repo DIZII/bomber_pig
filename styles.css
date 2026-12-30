@@ -319,7 +319,7 @@ button {
 
 .play-layout {
   display: grid;
-  grid-template-columns: minmax(190px, 230px) minmax(620px, 900px) minmax(250px, 310px);
+  grid-template-columns: 210px minmax(0, var(--game-width)) 270px;
   grid-template-areas:
     "mission game leaderboard"
     "controls game leaderboard";
@@ -330,6 +330,8 @@ button {
 
 .game-card {
   grid-area: game;
+  width: min(100%, var(--game-width));
+  margin-inline: auto;
   min-width: 0;
   overflow: hidden;
   border: 4px solid #263b2d;
@@ -542,6 +544,8 @@ button {
 .game-overlay.is-visible {
   visibility: visible;
   opacity: 1;
+  /* Visible at once, so the button inside can take focus. */
+  transition: opacity 180ms ease;
 }
 
 .overlay-panel {
@@ -865,14 +869,16 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  max-width: 520px;
-  margin: 25px auto 0;
+  grid-area: touch;
+  width: min(100%, 520px);
+  margin: 0 auto;
 }
 
 .d-pad {
   display: grid;
-  grid-template: repeat(3, 48px) / repeat(3, 48px);
-  gap: 3px;
+  grid-template: repeat(3, 52px) / repeat(3, 52px);
+  gap: 2px;
+  touch-action: none;
 }
 
 .d-pad button,
@@ -894,7 +900,7 @@ kbd {
 
 .d-pad button:nth-child(1) { grid-area: 1 / 2; }
 .d-pad button:nth-child(2) { grid-area: 2 / 1; }
-.d-pad button:nth-child(3) { grid-area: 2 / 2; }
+.d-pad button:nth-child(3) { grid-area: 3 / 2; }
 .d-pad button:nth-child(4) { grid-area: 2 / 3; }
 
 .touch-bomb {
@@ -941,6 +947,7 @@ footer a {
     grid-template-columns: 1fr;
     grid-template-areas:
       "game"
+      "touch"
       "mission"
       "leaderboard"
       "controls";
@@ -1033,7 +1040,6 @@ footer a {
   }
 
   .keyboard-help { display: none; }
-  .touch-controls { display: flex; }
 
   footer {
     width: min(100% - 24px, 650px);
@@ -1060,4 +1066,133 @@ footer a {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* One screen: the field is as large as the window height allows. */
+:root {
+  --chrome: 176px;
+  --game-width: clamp(300px, calc((100dvh - var(--chrome)) * 13 / 11), 900px);
+}
+
+[data-screen="game"] .level-bar,
+[data-screen="menu"] .hud,
+[data-screen="game"] footer { display: none; }
+
+.page-shell { padding: 10px 0 20px; }
+
+.brand-bar {
+  min-height: 56px;
+  margin-bottom: 14px;
+  padding-block: 4px;
+}
+
+.brand-pig { transform: scale(0.82); }
+
+.level-bar,
+.hud {
+  height: 62px;
+  min-height: 0;
+}
+
+.hud-item { padding-block: 4px; }
+
+.game-overlay { overflow-y: auto; }
+
+.overlay-panel { padding-block: clamp(16px, 3vh, 36px); }
+
+.secondary-button {
+  display: block;
+  margin: 14px auto 0;
+  padding: 8px 14px;
+  border: 0;
+  color: #58604d;
+  background: none;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.secondary-button[hidden] { display: none; }
+
+.secondary-button:focus-visible {
+  border-radius: 8px;
+  outline: 3px solid rgba(236, 168, 55, 0.7);
+}
+
+@media (max-height: 760px) {
+  .quick-rules { display: none; }
+  .overlay-panel h1 { font-size: 34px; }
+  .overlay-panel p { margin: 10px auto 14px; }
+}
+
+@media (max-width: 760px) {
+  .brand-bar { min-height: 50px; }
+  .level-copy { display: none; }
+  .hud { grid-template-columns: repeat(6, minmax(0, 1fr)); height: 46px; }
+  .hud-item { min-height: 0; padding: 4px 2px; }
+  .hud-item:nth-child(-n + 3) { border-bottom: 0; }
+  .hud-item > span:last-child { align-items: center; }
+  .hud-item small { font-size: 8px; letter-spacing: 0; }
+  .hud-item strong { font-size: 15px; letter-spacing: 0; }
+}
+
+/* Touch, upright: controls sit under the field, everything else waits in the menu. */
+@media (orientation: portrait) and (max-width: 760px), (orientation: portrait) and (pointer: coarse) {
+  [data-screen="game"] { --chrome: 312px; }
+  [data-screen="game"] .play-layout { --game-width: clamp(240px, calc((100dvh - var(--chrome)) * 13 / 11), 900px); }
+  [data-screen="game"] .touch-controls { display: flex; }
+  [data-screen="game"] .mission-card,
+  [data-screen="game"] .leaderboard-card,
+  [data-screen="game"] .keyboard-help { display: none; }
+}
+
+@media (orientation: portrait) and (min-height: 700px) {
+  .d-pad { grid-template: repeat(3, 64px) / repeat(3, 64px); }
+  .touch-bomb { width: 124px; height: 96px; }
+  [data-screen="game"] { --chrome: 348px; }
+}
+
+/* Touch, sideways: a thumb on each side of the field. */
+@media (orientation: landscape) and (pointer: coarse), (orientation: landscape) and (max-height: 500px) {
+  [data-screen="game"] .page-shell { width: calc(100% - 16px); padding: 6px 0; }
+  [data-screen="game"] .play-layout {
+    --game-width: clamp(240px, min(calc((100dvh - 72px) * 13 / 11), calc(100vw - 360px)), 900px);
+    grid-template-columns: 1fr var(--game-width) 1fr;
+    grid-template-areas: "pad game bomb";
+    align-items: center;
+    gap: 8px;
+  }
+  [data-screen="game"] .hud { grid-template-columns: repeat(6, minmax(0, 1fr)); height: 44px; }
+  [data-screen="game"] .hud-icon { display: none; }
+  [data-screen="game"] .touch-controls { display: contents; }
+  [data-screen="game"] .d-pad { grid-area: pad; justify-self: center; }
+  [data-screen="game"] .touch-bomb { grid-area: bomb; justify-self: center; }
+  [data-screen="game"] .brand-bar {
+    position: fixed;
+    z-index: 4;
+    top: 8px;
+    right: 8px;
+    min-height: 0;
+    padding: 4px;
+    margin: 0;
+  }
+  [data-screen="game"] .brand,
+  [data-screen="game"] .classic-badge,
+  [data-screen="game"] .mission-card,
+  [data-screen="game"] .leaderboard-card,
+  [data-screen="game"] .keyboard-help { display: none; }
+}
+
+/* A phone on its side leaves room only for the title and the buttons. */
+@media (max-height: 500px) {
+  .overlay-kicker,
+  .game-overlay:not(.is-result) .overlay-panel p { display: none; }
+  .overlay-panel h1 { margin-bottom: 14px; font-size: 25px; }
+  .game-overlay { padding: 6px; }
+  .overlay-panel { padding-block: 12px; }
+  .primary-button { padding: 9px 18px; }
+  .secondary-button { margin-top: 8px; }
 }

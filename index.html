@@ -18,7 +18,7 @@
     <link rel="preload" as="image" href="./assets/maeve/fences.png" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
-  <body>
+  <body data-screen="menu">
     <div class="farm-sky" aria-hidden="true">
       <span class="cloud cloud-one"></span>
       <span class="cloud cloud-two"></span>
@@ -91,6 +91,7 @@
                 <button class="primary-button" id="overlayButton" type="button">
                   <span>▶</span> НАЧАТЬ ИГРУ
                 </button>
+                <button class="secondary-button" id="exitButton" type="button" hidden>ВЫЙТИ В МЕНЮ</button>
                 <div class="quick-rules">
                   <span>💣 Бомбы взрываются крестом</span>
                   <span>🌾 Сено скрывает усиления</span>
@@ -100,6 +101,16 @@
             </div>
             <div class="toast" id="gameToast" role="status"></div>
           </div>
+        </section>
+
+        <section class="touch-controls" aria-label="Сенсорное управление">
+          <div class="d-pad" id="dPad" aria-label="Кнопки движения">
+            <button type="button" data-direction="up" aria-label="Вверх">▲</button>
+            <button type="button" data-direction="left" aria-label="Влево">◀</button>
+            <button type="button" data-direction="down" aria-label="Вниз">▼</button>
+            <button type="button" data-direction="right" aria-label="Вправо">▶</button>
+          </div>
+          <button class="touch-bomb" id="touchBomb" type="button" aria-label="Поставить бомбу"><span>💣</span> БОМБА</button>
         </section>
 
         <section class="below-game">
@@ -141,22 +152,12 @@
           </div>
         </section>
       </div>
-
-      <section class="touch-controls" aria-label="Сенсорное управление">
-        <div class="d-pad" aria-label="Кнопки движения">
-          <button type="button" data-direction="up" aria-label="Вверх">▲</button>
-          <button type="button" data-direction="left" aria-label="Влево">◀</button>
-          <button type="button" data-direction="down" aria-label="Вниз">▼</button>
-          <button type="button" data-direction="right" aria-label="Вправо">▶</button>
-        </div>
-        <button class="touch-bomb" id="touchBomb" type="button" aria-label="Поставить бомбу"><span>💣</span> БОМБА</button>
-      </section>
     </main>
 
     <footer>
       <span>Сделано с заботой о свинках</span>
       <span>Графика: <a href="https://kenney.nl" target="_blank" rel="noreferrer">Kenney</a> и <a href="https://maevedevs.itch.io/farm-rpg" target="_blank" rel="noreferrer">Maeve Devs</a></span>
-      <span>Bomber Pig · локальная версия 0.7</span>
+      <span>Bomber Pig · версия 0.8</span>
     </footer>
 
     <script type="module" src="./src/game.js"></script>

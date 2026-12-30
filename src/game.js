@@ -1,5 +1,6 @@
 import { COLS, ROWS, TILE, FLOOR, WALL, HAY, createLevel, keyOf, traceExplosion } from "./level.js";
 import { LEVELS } from "./levels.js";
+import { KEY_DIRECTIONS, directionFromOffset, isGameKeyEvent } from "./input.js";
 import { addLeaderboardEntry, normalizePlayerName } from "./leaderboard.js";
 import {
   CARDINAL_DIRECTIONS,
@@ -53,11 +54,14 @@ const DIRECTION_NAMES = Object.freeze({
   "1,0": "right",
 });
 const TURN_BUFFER_SECONDS = 0.34;
+const RESULT_CLICK_GUARD_MS = 600;
 const overlay = document.querySelector("#gameOverlay");
 const overlayKicker = document.querySelector("#overlayKicker");
 const overlayTitle = document.querySelector("#overlayTitle");
 const overlayText = document.querySelector("#overlayText");
 const overlayButton = document.querySelector("#overlayButton");
+const exitButton = document.querySelector("#exitButton");
+const dPad = document.querySelector("#dPad");
 const pauseButton = document.querySelector("#pauseButton");
 const soundButton = document.querySelector("#soundButton");
 const touchBomb = document.querySelector("#touchBomb");
@@ -86,6 +90,7 @@ let controlSequence = 0;
 const LEADERBOARDS_STORAGE_KEY = "bomberPigLeaderboards:v1";
 const PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName";
 const SELECTED_LEVEL_STORAGE_KEY = "bomberPigSelectedLevel";
+const MUTED_STORAGE_KEY = "bomberPigMuted";
 const game = {
   state: "menu",
   levelIndex: 0,
@@ -110,7 +115,14 @@ const game = {
   muted: false,
   toastTimer: 0,
   audioContext: null,
+  resultShownAt: -Infinity,
 };
+
+function setState(state) {
+  game.state = state;
+  // Styles show the level picker in the menu and the HUD during a round.
+  document.body.dataset.screen = state === "playing" || state === "paused" ? "game" : "menu";
+}
 
 function currentLevel() {
   return LEVELS[game.levelIndex] ?? LEVELS[0];
@@ -182,7 +194,7 @@ function setSetupLocked(locked) {
   playerNameInput.disabled = locked;
 }
 
-function showLevelMenu() {
+function showLevelMenu({ focusButton = true } = {}) {
   const level = currentLevel();
   const feature = level.feature ? ` ${level.feature}.` : "";
   showOverlay({
@@ -190,6 +202,7 @@ function showLevelMenu() {
     title: `Карта<br /><em>${level.name}</em>`,
     text: `${level.tagline}.${feature} Время: ${formatClock(level.time)}, вредителей: ${level.enemySpawns.length}.`,
     button: "НАЧАТЬ УРОВЕНЬ",
+    focusButton,
   });
 }
 
@@ -225,9 +238,7 @@ function resetGame() {
   game.exit = null;
   game.score = 0;
   game.time = levelConfig.time;
-  for (const direction of Object.keys(controls)) controls[direction] = false;
-  game.queuedDirection = null;
-  game.turnBufferTime = 0;
+  releaseControls();
   updateLevelInterface();
   updateHud();
 }
@@ -243,22 +254,26 @@ function startGame() {
     // Local persistence is optional.
   }
   resetGame();
-  game.state = "playing";
+  setState("playing");
   game.advanceAfterWin = false;
   setSetupLocked(true);
   pauseButton.textContent = "Ⅱ";
   hideOverlay();
   canvas.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
   game.lastFrame = performance.now();
   playSound("start");
 }
 
-function showOverlay({ kicker, title, text, button }) {
+function showOverlay({ kicker, title, text, button, canExit = false, focusButton = true }) {
   overlayKicker.textContent = kicker;
   overlayTitle.innerHTML = title;
   overlayText.textContent = text;
   overlayButton.innerHTML = `<span>▶</span> ${button}`;
+  exitButton.hidden = !canExit;
+  overlay.classList.toggle("is-result", game.state === "won" || game.state === "lost");
   overlay.classList.add("is-visible");
+  if (focusButton) overlayButton.focus({ preventScroll: true });
 }
 
 function hideOverlay() {
@@ -268,16 +283,18 @@ function hideOverlay() {
 function togglePause(forcePause = false) {
   if (game.state === "menu" || game.state === "won" || game.state === "lost") return;
   if (game.state === "playing" || forcePause) {
-    game.state = "paused";
+    setState("paused");
+    releaseControls();
     showOverlay({
       kicker: "ПЕРЕРЫВ НА ОБЕД",
       title: "Игра<br /><em>на паузе</em>",
       text: "Ферма подождёт. Возвращайся, когда будешь готов продолжить.",
       button: "ПРОДОЛЖИТЬ",
+      canExit: true,
     });
     pauseButton.textContent = "▶";
   } else {
-    game.state = "playing";
+    setState("playing");
     hideOverlay();
     pauseButton.textContent = "Ⅱ";
     game.lastFrame = performance.now();
@@ -285,8 +302,18 @@ function togglePause(forcePause = false) {
   }
 }
 
+function exitToMenu() {
+  setState("menu");
+  game.advanceAfterWin = false;
+  pauseButton.textContent = "Ⅱ";
+  setSetupLocked(false);
+  resetGame();
+  showLevelMenu();
+}
+
 function finishGame(won) {
-  game.state = won ? "won" : "lost";
+  setState(won ? "won" : "lost");
+  game.resultShownAt = performance.now();
   setSetupLocked(false);
   if (won) {
     game.score += Math.ceil(game.time) * 10;
@@ -362,6 +389,13 @@ function setControl(direction, pressed) {
   }
 }
 
+function releaseControls() {
+  for (const direction of Object.keys(controls)) controls[direction] = false;
+  game.queuedDirection = null;
+  game.turnBufferTime = 0;
+  setTouchDirection(null);
+}
+
 function heldDirections() {
   return Object.keys(controls)
     .filter((direction) => controls[direction])
@@ -420,7 +454,8 @@ function updateEnemies(delta) {
 
 function placeBomb() {
   if (game.state !== "playing") return;
-  const playerCell = cellAt(game.player);
+  // Halfway into a step the pig already looks like it stands in the next cell.
+  const playerCell = getActorCell(game.player, { nearest: true });
   if (bombAt(playerCell.col, playerCell.row)) return;
   if (game.bombs.length >= game.player.bombCapacity) {
     showToast("Все бомбы уже на поле");
@@ -481,9 +516,9 @@ function updateBombs(delta) {
   for (const bomb of ready) detonate(bomb);
 }
 
-function explosionHits(entity) {
-  const occupiedCells = [getActorCell(entity)];
-  if (entity.moving) occupiedCells.push({ col: entity.targetCol, row: entity.targetRow });
+function explosionHits(entity, { nearestOnly = false } = {}) {
+  const occupiedCells = [getActorCell(entity, { nearest: nearestOnly })];
+  if (!nearestOnly && entity.moving) occupiedCells.push({ col: entity.targetCol, row: entity.targetRow });
   return game.explosions.some((explosion) =>
     explosion.cells.some((blast) =>
       occupiedCells.some((cell) => blast.col === cell.col && blast.row === cell.row),
@@ -520,7 +555,7 @@ function updateHazards(delta) {
   for (const item of game.items) item.age += delta;
   for (const explosion of game.explosions) explosion.time -= delta;
 
-  if (explosionHits(game.player)) damagePlayer();
+  if (explosionHits(game.player, { nearestOnly: true })) damagePlayer();
 
   const survivingEnemies = [];
   for (const enemy of game.enemies) {
@@ -1038,51 +1073,75 @@ function playSound(name) {
   if (name === "lose") [260, 220, 180].forEach((note, index) => tone(note, 0.22, "sawtooth", 0.035, index * 0.14));
 }
 
-const keyMap = {
-  ArrowUp: "up", KeyW: "up",
-  ArrowDown: "down", KeyS: "down",
-  ArrowLeft: "left", KeyA: "left",
-  ArrowRight: "right", KeyD: "right",
-};
-
 window.addEventListener("keydown", (event) => {
-  const direction = keyMap[event.code];
+  if (!isGameKeyEvent(event)) return;
+  if (game.state !== "playing" && game.state !== "paused") return;
+
+  if ((event.code === "KeyP" || event.code === "Escape") && !event.repeat) {
+    togglePause();
+    event.preventDefault();
+    return;
+  }
+  if (game.state !== "playing") return;
+
+  const direction = KEY_DIRECTIONS[event.code];
   if (direction) {
     if (!controls[direction]) setControl(direction, true);
     event.preventDefault();
   }
-  if (event.code === "Space" && !event.repeat) {
-    placeBomb();
-    event.preventDefault();
-  }
-  if ((event.code === "KeyP" || event.code === "Escape") && !event.repeat) {
-    togglePause();
+  if (event.code === "Space") {
+    if (!event.repeat) placeBomb();
     event.preventDefault();
   }
 });
 
 window.addEventListener("keyup", (event) => {
-  const direction = keyMap[event.code];
+  const direction = KEY_DIRECTIONS[event.code];
   if (direction) setControl(direction, false);
 });
 
-for (const button of document.querySelectorAll("[data-direction]")) {
-  const direction = button.dataset.direction;
-  const press = (event) => {
-    event.preventDefault();
-    setControl(direction, true);
-    button.classList.add("is-pressed");
-    button.setPointerCapture?.(event.pointerId);
-  };
-  const release = (event) => {
-    event.preventDefault();
-    setControl(direction, false);
-    button.classList.remove("is-pressed");
-  };
-  button.addEventListener("pointerdown", press);
-  button.addEventListener("pointerup", release);
-  button.addEventListener("pointercancel", release);
-  button.addEventListener("lostpointercapture", release);
+// The browser sends no keyup for keys released in another window.
+window.addEventListener("blur", releaseControls);
+
+// The whole pad is one touch area, so a thumb can slide between directions.
+let touchDirection = null;
+
+function setTouchDirection(direction) {
+  if (direction === touchDirection) return;
+  if (touchDirection) setControl(touchDirection, false);
+  touchDirection = direction;
+  if (direction) setControl(direction, true);
+  for (const button of dPad.querySelectorAll("[data-direction]")) {
+    button.classList.toggle("is-pressed", button.dataset.direction === direction);
+  }
+}
+
+function trackTouch(event) {
+  event.preventDefault();
+  if (game.state !== "playing") return;
+  const bounds = dPad.getBoundingClientRect();
+  const direction = directionFromOffset(
+    event.clientX - bounds.left - bounds.width / 2,
+    event.clientY - bounds.top - bounds.height / 2,
+  );
+  if (direction) setTouchDirection(direction);
+}
+
+let touchPointer = null;
+dPad.addEventListener("pointerdown", (event) => {
+  touchPointer = event.pointerId;
+  dPad.setPointerCapture?.(event.pointerId);
+  trackTouch(event);
+});
+dPad.addEventListener("pointermove", (event) => {
+  if (event.pointerId === touchPointer) trackTouch(event);
+});
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  dPad.addEventListener(name, (event) => {
+    if (event.pointerId !== touchPointer) return;
+    touchPointer = null;
+    setTouchDirection(null);
+  });
 }
 
 overlayButton.addEventListener("click", () => {
@@ -1090,6 +1149,8 @@ overlayButton.addEventListener("click", () => {
     togglePause();
     return;
   }
+  // Keys mashed at the end of a round must not skip the result.
+  if (performance.now() - game.resultShownAt < RESULT_CLICK_GUARD_MS) return;
   if (game.state === "won" && game.advanceAfterWin) {
     game.levelIndex = Math.min(LEVELS.length - 1, game.levelIndex + 1);
     levelSelect.value = currentLevel().id;
@@ -1097,11 +1158,13 @@ overlayButton.addEventListener("click", () => {
   startGame();
 });
 
+exitButton.addEventListener("click", exitToMenu);
+
 levelSelect.addEventListener("change", () => {
   const nextIndex = LEVELS.findIndex((level) => level.id === levelSelect.value);
   if (nextIndex < 0) return;
   game.levelIndex = nextIndex;
-  game.state = "menu";
+  setState("menu");
   game.advanceAfterWin = false;
   try {
     localStorage.setItem(SELECTED_LEVEL_STORAGE_KEY, currentLevel().id);
@@ -1109,7 +1172,7 @@ levelSelect.addEventListener("change", () => {
     // Local persistence is optional.
   }
   resetGame();
-  showLevelMenu();
+  showLevelMenu({ focusButton: false });
 });
 
 playerNameInput.addEventListener("change", () => {
@@ -1122,12 +1185,22 @@ touchBomb.addEventListener("pointerdown", (event) => {
   unlockAudio();
   placeBomb();
 });
+function setMuted(muted) {
+  game.muted = muted;
+  soundButton.textContent = muted ? "×" : "♪";
+  soundButton.setAttribute("aria-label", muted ? "Включить звук" : "Выключить звук");
+}
+
 soundButton.addEventListener("click", () => {
   unlockAudio();
-  game.muted = !game.muted;
-  soundButton.textContent = game.muted ? "×" : "♪";
-  soundButton.setAttribute("aria-label", game.muted ? "Включить звук" : "Выключить звук");
-  if (!game.muted) playSound("pickup");
+  setMuted(!game.muted);
+  try {
+    localStorage.setItem(MUTED_STORAGE_KEY, String(game.muted));
+  } catch {
+    // Local persistence is optional.
+  }
+  playSound("pickup");
+  if (game.state === "playing") canvas.focus({ preventScroll: true });
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -1144,6 +1217,7 @@ for (const level of LEVELS) {
 game.leaderboards = loadLeaderboards();
 try {
   game.playerName = normalizePlayerName(localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || "Хрю");
+  setMuted(localStorage.getItem(MUTED_STORAGE_KEY) === "true");
   const savedLevelId = localStorage.getItem(SELECTED_LEVEL_STORAGE_KEY);
   const savedLevelIndex = LEVELS.findIndex((level) => level.id === savedLevelId);
   if (savedLevelIndex >= 0) game.levelIndex = savedLevelIndex;
@@ -1151,6 +1225,7 @@ try {
   game.playerName = "Хрю";
 }
 playerNameInput.value = game.playerName;
+setState("menu");
 setSetupLocked(false);
 resetGame();
 showLevelMenu();
