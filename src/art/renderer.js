@@ -1,18 +1,16 @@
-import { COLS, HAY, ROWS, TILE, WALL } from "../level.js";
+import { COLS, HAY, ROWS, TILE, WALL, keyOf } from "../level.js";
 import { getActorCell, getRenderPosition } from "../grid-motion.js";
-import { hardenPixels } from "./pixels.js";
-import { collectPaints } from "./shapes.js";
-import { drawGuard, drawPig } from "./characters.js";
-import { drawBlast, drawBomb, drawFloor, drawGate, drawHay, drawItem, drawLights, drawWall } from "./scenery.js";
+import { cartoon } from "./cartoon.js";
+import { createNight } from "./night.js";
+import { pixels } from "./pixel/painter.js";
 
 const WIDTH = COLS * TILE;
 const HEIGHT = ROWS * TILE;
 const MAX_SCALE = 3;
-const PIXELS_PER_CELL = 24;
-const FIGURE_SIZE = 44;
-// Figures are drawn larger and sampled in the middle of each pixel, away from blurred edges.
-const FIGURE_DETAIL = 3;
-const PIXEL_FRAMES_PER_SECOND = 12;
+const LABEL_FONTS = {
+  cartoon: '900 15px "Arial Rounded MT Bold", "Trebuchet MS", sans-serif',
+  pixel: '16px "Bomber Pixel", monospace',
+};
 
 const VIEWS = { up: "back", down: "front", left: "side", right: "side" };
 
@@ -38,159 +36,133 @@ function poseOf(actor, time, offset) {
   };
 }
 
-/** Draws a whole frame from the game state, smooth or in hard pixels. */
+/** Draws a whole frame from the game state with the painter of the chosen style. */
 export function createRenderer(canvas, effects) {
   const screen = canvas.getContext("2d");
   const ground = document.createElement("canvas");
-  // The pixel style draws moving things small, hardens them and enlarges the result.
+  // The pixel style is painted one to one here and then enlarged in whole steps.
   const small = document.createElement("canvas");
-  small.width = COLS * PIXELS_PER_CELL;
-  small.height = ROWS * PIXELS_PER_CELL;
+  small.width = COLS * pixels.cell;
+  small.height = ROWS * pixels.cell;
+  // Thousands of single pixels are quicker to paint without the graphics card.
   const smallCtx = small.getContext("2d", { willReadFrequently: true });
-  const figure = document.createElement("canvas");
-  figure.width = FIGURE_SIZE * FIGURE_DETAIL;
-  figure.height = FIGURE_SIZE * FIGURE_DETAIL;
-  const figureCtx = figure.getContext("2d", { willReadFrequently: true });
-  const sceneColors = new Set();
-  const figureColors = new Map();
+  const drawNight = createNight();
+  let painter = cartoon;
+  let night = false;
   let ctx = screen;
-  let pixel = false;
-  let scale = 1;
   let groundKey = "";
 
   function fitToScreen() {
     const width = (canvas.clientWidth || WIDTH) * (window.devicePixelRatio || 1);
-    // Whole steps keep every pixel of the pixel style equally large.
-    if (pixel) scale = Math.min(4, Math.max(1, Math.ceil(width / small.width))) / (TILE / PIXELS_PER_CELL);
-    else scale = Math.min(MAX_SCALE, Math.max(1, width / WIDTH));
-    const pixels = [Math.round(WIDTH * scale), Math.round(HEIGHT * scale)];
-    if (canvas.width !== pixels[0] || canvas.height !== pixels[1]) [canvas.width, canvas.height] = pixels;
+    const scale = painter === pixels
+      ? Math.min(8, Math.max(2, Math.ceil(width / small.width))) * pixels.cell / TILE
+      : Math.min(MAX_SCALE, Math.max(1, width / WIDTH));
+    const size = [Math.round(WIDTH * scale), Math.round(HEIGHT * scale)];
+    if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
   }
 
-  function at(target, col, row, paint, centred = false) {
+  function at(target, col, row, paint) {
     target.save();
-    target.translate((col + (centred ? 0.5 : 0)) * TILE, (row + (centred ? 0.5 : 0)) * TILE);
+    target.translate(col * painter.cell, row * painter.cell);
     paint(target);
     target.restore();
   }
 
   // Floor and walls never change during a round, so they are painted once.
   function paintGround(grid, theme) {
-    const key = `${theme}:${pixel}:${canvas.width}:${grid.map((row) => row.map((tile) => (tile === WALL ? 1 : 0)).join("")).join("")}`;
+    const target = painter === pixels ? small : canvas;
+    const key = `${theme}:${painter.cell}:${target.width}:${grid.map((row) => row.map((tile) => (tile === WALL ? 1 : 0)).join("")).join("")}`;
     if (key === groundKey) return;
     groundKey = key;
-    ground.width = pixel ? small.width : canvas.width;
-    ground.height = pixel ? small.height : canvas.height;
+    [ground.width, ground.height] = [target.width, target.height];
     const paint = ground.getContext("2d");
-    const groundScale = ground.width / WIDTH;
-    paint.setTransform(groundScale, 0, 0, groundScale, 0, 0);
-    const colors = new Set();
-    collectPaints(colors, () => {
-      grid.forEach((cells, row) => cells.forEach((_, col) => at(paint, col, row, (c) => drawFloor(c, theme, col, row))));
-      grid.forEach((cells, row) => cells.forEach((tile, col) => {
-        if (tile === WALL) at(paint, col, row, (c) => drawWall(c, theme, col, row));
-      }));
-    });
-    if (pixel) hardenPixels(paint, colors);
+    const scale = ground.width / (COLS * painter.cell);
+    paint.setTransform(scale, 0, 0, scale, 0, 0);
+    grid.forEach((cells, row) => cells.forEach((_, col) => at(paint, col, row, (c) => painter.floor(c, theme, col, row))));
+    grid.forEach((cells, row) => cells.forEach((tile, col) => {
+      if (tile === WALL) at(paint, col, row, (c) => painter.wall(c, theme, col, row));
+      else if (painter.wallShade && grid[row - 1]?.[col] === WALL) at(paint, col, row, painter.wallShade);
+    }));
   }
 
-  /** A pixel figure is hardened alone, so its colours never mix with its surroundings. */
-  function drawPixelFigure(kind, pose, x, y, paint) {
-    if (!figureColors.has(kind)) figureColors.set(kind, new Set());
-    const colors = figureColors.get(kind);
-    const unit = TILE / PIXELS_PER_CELL;
-    const middle = FIGURE_SIZE / 2;
-    // Whole pixels and a few drawn phases, like frames of a sprite sheet.
-    pose.stride = Math.round(pose.stride * 2) / 2;
-    pose.lift = Math.round(pose.lift);
-    pose.chunky = true;
-    figureCtx.setTransform(1, 0, 0, 1, 0, 0);
-    figureCtx.clearRect(0, 0, figure.width, figure.height);
-    const detail = FIGURE_DETAIL / unit;
-    figureCtx.setTransform(pose.mirrored ? -detail : detail, 0, 0, detail, middle * FIGURE_DETAIL, (middle + 4) * FIGURE_DETAIL);
-    collectPaints(colors, () => paint(figureCtx, pose));
-    hardenPixels(figureCtx, colors);
-    // The whole scene is hardened once more, and must know these paints to keep them.
-    for (const color of colors) sceneColors.add(color);
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(figure, Math.round(x / unit) - middle, Math.round(y / unit) - middle - 4, FIGURE_SIZE, FIGURE_SIZE);
-    ctx.restore();
-  }
-
-  function drawActor(actor, time, kind, paint, offset) {
+  function drawActor(actor, time, kind, offset) {
     const position = getRenderPosition(actor);
-    const x = position.x * TILE;
-    const y = position.y * TILE - 3;
-    const pose = poseOf(actor, time, offset);
-    if (pixel) {
-      drawPixelFigure(kind, pose, x, y, paint);
-      return;
-    }
     ctx.save();
-    ctx.translate(x, y);
-    if (pose.mirrored) ctx.scale(-1, 1);
-    paint(ctx, pose);
+    painter.actor(ctx, kind, poseOf(actor, time, offset), (position.x - 0.5) * painter.cell, (position.y - 0.5) * painter.cell);
     ctx.restore();
+  }
+
+  function drawBlasts({ cells, time: left, maxTime }, time) {
+    const burning = new Set(cells.map(({ col, row }) => keyOf(col, row)));
+    for (const { col, row } of cells) {
+      const arms = {
+        left: burning.has(keyOf(col - 1, row)),
+        right: burning.has(keyOf(col + 1, row)),
+        up: burning.has(keyOf(col, row - 1)),
+        down: burning.has(keyOf(col, row + 1)),
+      };
+      at(ctx, col, row, (c) => painter.blast(c, Math.max(0, left / maxTime), time, col * 3 + row, arms));
+    }
   }
 
   function drawScene(game, theme, time) {
-    if (game.exit) at(ctx, game.exit.col, game.exit.row, (c) => drawGate(c, game.hasKey, time));
+    if (game.exit) at(ctx, game.exit.col, game.exit.row, (c) => painter.gate(c, game.hasKey, time));
 
     const layers = Array.from({ length: ROWS }, () => []);
     const push = (row, paint) => layers[Math.min(ROWS - 1, Math.max(0, row))].push(paint);
     game.grid.forEach((cells, row) => cells.forEach((tile, col) => {
-      if (tile === HAY) push(row, () => at(ctx, col, row, (c) => drawHay(c, col, row)));
+      if (tile === HAY) push(row, () => at(ctx, col, row, (c) => painter.hay(c, col, row)));
     }));
-    for (const item of game.items) push(item.row, () => at(ctx, item.col, item.row, (c) => drawItem(c, item.type, time + item.col), true));
-    for (const bomb of game.bombs) push(bomb.row, () => at(ctx, bomb.col, bomb.row, (c) => drawBomb(c, bomb.timer, time), true));
+    for (const item of game.items) push(item.row, () => at(ctx, item.col, item.row, (c) => painter.item(c, item.type, time + item.col)));
+    for (const bomb of game.bombs) push(bomb.row, () => at(ctx, bomb.col, bomb.row, (c) => painter.bomb(c, bomb.timer, time)));
     for (const enemy of game.enemies) {
-      push(getActorCell(enemy, { nearest: true }).row, () => drawActor(enemy, time, enemy.type, (c, pose) => drawGuard(c, enemy.type, pose), enemy.moodOffset ?? 0));
+      push(getActorCell(enemy, { nearest: true }).row, () => drawActor(enemy, time, enemy.type, enemy.moodOffset ?? 0));
     }
     const { player } = game;
     if (player.invulnerable <= 0 || Math.floor(player.invulnerable * 10) % 2 === 1) {
-      push(getActorCell(player, { nearest: true }).row, () => drawActor(player, time, "pig", drawPig, 1));
+      push(getActorCell(player, { nearest: true }).row, () => drawActor(player, time, "pig", 1));
     }
     for (const layer of layers) for (const paint of layer) paint();
-
-    for (const { cells, time: left, maxTime } of game.explosions) {
-      for (const cell of cells) at(ctx, cell.col, cell.row, (c) => drawBlast(c, Math.max(0, left / maxTime), time, cell.col * 3 + cell.row), true);
-    }
-    effects.draw(ctx, { labels: !pixel });
-    if (theme === "fair") drawLights(ctx, time);
+    for (const explosion of game.explosions) drawBlasts(explosion, time);
   }
 
   return {
-    setPixel(value) {
-      pixel = value;
+    setLook(look) {
+      painter = look.pixel ? pixels : cartoon;
+      night = look.night;
       groundKey = "";
     },
     draw(game, theme) {
-      const time = pixel
-        ? Math.floor(game.animationTime * PIXEL_FRAMES_PER_SECOND) / PIXEL_FRAMES_PER_SECOND
-        : game.animationTime;
+      const isPixel = painter === pixels;
+      const rate = painter.framesPerSecond;
+      const time = rate ? Math.floor(game.animationTime * rate) / rate : game.animationTime;
       fitToScreen();
       paintGround(game.grid, theme);
-      const shake = effects.offset(time);
-      screen.setTransform(scale, 0, 0, scale, 0, 0);
-      screen.imageSmoothingEnabled = !pixel;
-      screen.drawImage(ground, 0, 0, WIDTH, HEIGHT);
-      screen.translate(shake.x, shake.y);
-      if (shake.x || shake.y) screen.drawImage(ground, 0, 0, WIDTH, HEIGHT);
-      if (!pixel) {
-        ctx = screen;
-        drawScene(game, theme, time);
-        return;
+      const width = COLS * painter.cell;
+      const height = ROWS * painter.cell;
+      ctx = isPixel ? smallCtx : screen;
+      const scale = isPixel ? 1 : canvas.width / width;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.drawImage(ground, 0, 0, width, height);
+      const shake = effects.offset(game.animationTime);
+      const moved = [shake.x, shake.y].map((value) => (isPixel ? Math.round(value * painter.cell / TILE) : value));
+      if (moved[0] || moved[1]) {
+        ctx.translate(...moved);
+        ctx.drawImage(ground, 0, 0, width, height);
       }
-      ctx = smallCtx;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, small.width, small.height);
-      ctx.setTransform(small.width / WIDTH, 0, 0, small.width / WIDTH, 0, 0);
-      collectPaints(sceneColors, () => drawScene(game, theme, time));
-      hardenPixels(ctx, sceneColors);
-      screen.drawImage(small, 0, 0, WIDTH, HEIGHT);
-      effects.draw(screen, { shapes: false });
+      drawScene(game, theme, time);
+      effects.draw(ctx, painter.particle);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      if (night) drawNight(ctx, game, time, { cell: painter.cell, pixel: isPixel });
+      if (theme === "fair") painter.lights(ctx, time);
+
+      if (isPixel) {
+        screen.setTransform(1, 0, 0, 1, 0, 0);
+        screen.imageSmoothingEnabled = false;
+        screen.drawImage(small, 0, 0, canvas.width, canvas.height);
+      }
+      screen.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
+      effects.drawLabels(screen, LABEL_FONTS[isPixel ? "pixel" : "cartoon"]);
     },
   };
 }

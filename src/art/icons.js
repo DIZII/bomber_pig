@@ -1,10 +1,9 @@
 import { drawPig } from "./characters.js";
-import { hardenPixels } from "./pixels.js";
+import { ICON_CELL, drawIcon } from "./pixel/icons.js";
 import { UPGRADE_ICONS, drawHay } from "./scenery.js";
-import { OUTLINE, blob, box, collectPaints, shape } from "./shapes.js";
+import { OUTLINE, blob, box, shape } from "./shapes.js";
 
 const SIZE = 32;
-const PIXEL_SIZE = 20;
 
 const speaker = (ctx) => shape(ctx, "M-12 -4H-6L1 -10V10L-6 4H-12Z", "#f6cf63");
 
@@ -56,6 +55,14 @@ const ICONS = {
     shape(ctx, "M12 -13L14 -11L1 5L-4 0Z", "#c98d5b");
     shape(ctx, "M-4 0L1 5C1 12 -6 13 -13 11C-9 9 -10 1 -4 0Z", "#6fb7ea");
   },
+  moon: (ctx) => {
+    shape(ctx, "M3 -12A12 12 0 1 0 12 5A10 10 0 0 1 3 -12Z", "#ffe27a", 2.4);
+    shape(ctx, "M9 -10L10.4 -6.4L14 -5L10.4 -3.6L9 0L7.6 -3.6L4 -5L7.6 -6.4Z", "#fffaf0", 1.4);
+  },
+  sun: (ctx) => {
+    shape(ctx, "M0 -14V-11M0 11V14M-14 0H-11M11 0H14M-10 -10L-8 -8M8 8L10 10M10 -10L8 -8M-8 8L-10 10", null, 3);
+    blob(ctx, 0, 0, 7.5, 7.5, "#ffd34f", 2.4);
+  },
   lock: (ctx) => {
     shape(ctx, "M-6 -1V-6C-6 -14 6 -14 6 -6V-1", null, 5.6);
     shape(ctx, "M-6 -1V-6C-6 -14 6 -14 6 -6V-1", null, 2, "#dfe3ea");
@@ -67,10 +74,10 @@ const ICONS = {
     ctx.translate(-24, -25);
     drawHay(ctx, 1, 1);
   },
-  pig: (ctx, pixel) => {
+  pig: (ctx) => {
     ctx.scale(0.8, 0.8);
     ctx.translate(0, 11);
-    drawPig(ctx, { view: "front", stride: 0, lift: 0, blink: false, chunky: pixel, headOnly: true });
+    drawPig(ctx, { view: "front", stride: 0, lift: 0, blink: false, headOnly: true });
   },
   pasture: (ctx) => {
     shape(ctx, "M-13 -4H13M-13 6H13", null, 6.5);
@@ -103,17 +110,21 @@ const ICONS = {
 function paint(canvas, pixel) {
   const icon = ICONS[canvas.dataset.icon];
   if (!icon) return;
-  const cssSize = Number(canvas.dataset.size) || SIZE;
-  const pixels = pixel ? PIXEL_SIZE : Math.round(cssSize * Math.min(3, Math.max(2, window.devicePixelRatio || 1)));
+  const wanted = Number(canvas.dataset.size) || SIZE;
+  // Pixel icons grow in whole steps only, so all their pixels stay equally large.
+  const cssSize = pixel ? Math.max(1, Math.round(wanted / ICON_CELL)) * ICON_CELL : wanted;
+  const pixels = pixel ? ICON_CELL : Math.round(cssSize * Math.min(3, Math.max(2, window.devicePixelRatio || 1)));
   canvas.width = pixels;
   canvas.height = pixels;
   canvas.style.width = `${cssSize}px`;
   canvas.style.height = `${cssSize}px`;
   const ctx = canvas.getContext("2d");
+  if (pixel) {
+    drawIcon(ctx, canvas.dataset.icon);
+    return;
+  }
   ctx.setTransform(pixels / SIZE, 0, 0, pixels / SIZE, pixels / 2, pixels / 2);
-  const colors = new Set();
-  collectPaints(colors, () => icon(ctx, pixel));
-  if (pixel) hardenPixels(ctx, colors);
+  icon(ctx);
 }
 
 /** A decorative picture; the text or label around it carries the meaning. */

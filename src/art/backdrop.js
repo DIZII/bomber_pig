@@ -1,14 +1,6 @@
-import { hardenPixels } from "./pixels.js";
-import { OUTLINE, blob, box, collectPaints, rect, shape } from "./shapes.js";
-
-// The escape takes one day: a clear morning at the paddock, night at the fair.
-const SCENES = {
-  pasture: { sky: ["#8fd6f2", "#c9eef7"], far: "#9ed581", near: "#82c467", front: "#6db354", sun: "#ffe07a" },
-  garden: { sky: ["#8accf0", "#e3f3df"], far: "#a9d987", near: "#8ccb6e", front: "#72b659", sun: "#ffe07a" },
-  barn: { sky: ["#8ec7e6", "#fdeec0"], far: "#d9d37f", near: "#c2c566", front: "#a3b050", sun: "#ffd25c" },
-  maze: { sky: ["#f2a777", "#ffe3a8"], far: "#b9b964", near: "#8fa953", front: "#6d9348", sun: "#ff8f5a" },
-  fair: { sky: ["#2f2d63", "#6a5a9e"], far: "#4c5686", near: "#3f4b74", front: "#343d62", sun: "#fff3c4", night: true },
-};
+import { paintPixelScene } from "./pixel/backdrop.js";
+import { MOONLIGHT, mix, sceneOf } from "./scenes.js";
+import { OUTLINE, blob, box, rect, shape } from "./shapes.js";
 
 /** Several circles that share one outline. */
 function cluster(ctx, circles, fill) {
@@ -38,7 +30,7 @@ function hill(ctx, width, height, base, rise, phase, fill) {
     ctx.lineTo(x, base - Math.sin(x / 210 + phase) * rise - Math.sin(x / 97 + phase * 2) * rise * 0.3);
   }
   ctx.lineTo(width + 20, height + 10);
-  rect(ctx, 0, 0, 0, 0, fill);
+  ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = OUTLINE;
@@ -100,56 +92,79 @@ function plants(ctx, width, height, theme) {
   }
 }
 
-function paintScene(ctx, width, height, theme) {
-  const scene = SCENES[theme];
+function moonAndStars(ctx, width, horizon, scene) {
+  for (let index = 0; index < 46; index += 1) {
+    const x = (Math.sin(index * 78.2) * 0.5 + 0.5) * width;
+    const y = (Math.sin(index * 41.7) * 0.5 + 0.5) * horizon * 0.8;
+    blob(ctx, x, y, index % 5 ? 1.8 : 3, index % 5 ? 1.8 : 3, "#fff3c4", 0);
+  }
+  const x = width * 0.9;
+  blob(ctx, x - 6, 104, 74, 74, "rgba(255, 243, 196, .12)", 0);
+  shape(ctx, `M${x} 60a40 40 0 1 0 34 62a34 34 0 0 1 -34 -62Z`, scene.sun, 3.4);
+}
+
+/** Lamps in the barn and glow-worms over the grass, painted after the moonlight. */
+function nightLights(ctx, width, height, horizon) {
+  const [x, y] = [width * 0.12, horizon + 92];
+  blob(ctx, x, y - 76, 40, 40, "rgba(255, 211, 79, .22)", 0);
+  blob(ctx, x, y - 76, 11, 11, "#ffd34f", 3);
+  for (let index = 0; index < width / 44; index += 1) {
+    const spotX = (Math.sin(index * 63.1) * 0.5 + 0.5) * width;
+    const spotY = height * (0.55 + (Math.sin(index * 29.9) * 0.5 + 0.5) * 0.42);
+    blob(ctx, spotX, spotY, 9, 9, "rgba(216, 245, 110, .22)", 0);
+    blob(ctx, spotX, spotY, 2.6, 2.6, "#f8ffb0", 0);
+  }
+}
+
+function paintScene(ctx, width, height, theme, night) {
+  const scene = sceneOf(theme, night);
+  const isNight = Boolean(scene.dark || scene.moonlit);
   const horizon = height * 0.42;
   const bands = 7;
   for (let index = 0; index < bands; index += 1) {
-    // Flat bands instead of a gradient: they suit both the cartoon and the pixel look.
-    const mix = index / (bands - 1);
-    const [from, to] = scene.sky.map((hex) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)));
-    const color = `#${from.map((value, part) => Math.round(value + (to[part] - value) * mix).toString(16).padStart(2, "0")).join("")}`;
-    rect(ctx, 0, (horizon / bands) * index, width, horizon / bands + 40, color);
+    // Flat bands instead of a gradient suit the cartoon look.
+    rect(ctx, 0, (horizon / bands) * index, width, horizon / bands + 40, mix(...scene.sky, index / (bands - 1)));
   }
-  const sunX = width * 0.9;
-  if (scene.night) {
-    for (let index = 0; index < 46; index += 1) {
-      const x = (Math.sin(index * 78.2) * 0.5 + 0.5) * width;
-      const y = (Math.sin(index * 41.7) * 0.5 + 0.5) * horizon;
-      blob(ctx, x, y, index % 5 ? 1.8 : 3, index % 5 ? 1.8 : 3, "#fff3c4", 0);
-    }
-    shape(ctx, `M${sunX} 60a40 40 0 1 0 34 62a34 34 0 0 1 -34 -62Z`, scene.sun, 3.4);
-  } else {
-    blob(ctx, sunX, 120, 64, 64, "#fff6cf", 0);
-    blob(ctx, sunX, 120, 46, 46, scene.sun, 3.4);
+  if (!isNight) {
+    blob(ctx, width * 0.9, 120, 64, 64, "#fff6cf", 0);
+    blob(ctx, width * 0.9, 120, 46, 46, scene.sun, 3.4);
   }
-  const cloudColor = scene.night ? "#7d72b0" : "#ffffff";
+  if (scene.dark) moonAndStars(ctx, width, horizon, scene);
+  const cloudColor = scene.dark ? "#7d72b0" : scene.moonlit ? "#a9a6e6" : "#ffffff";
   cloud(ctx, width * 0.09, 130, 1.1, cloudColor);
   cloud(ctx, width * 0.74, 96, 0.85, cloudColor);
   cloud(ctx, width * 0.42, 60, 0.7, cloudColor);
 
   hill(ctx, width, height, horizon + 6, 26, 0.4, scene.far);
-  const leaves = scene.night ? "#3b6b6b" : theme === "maze" ? "#7d9a45" : "#5aa856";
-  tree(ctx, width * 0.965, horizon + 46, 1, leaves);
-  tree(ctx, width * 0.03, horizon + 60, 1.1, leaves);
-  if (scene.night) ferrisWheel(ctx, width * 0.12, horizon + 84);
+  tree(ctx, width * 0.965, horizon + 46, 1, scene.leaves);
+  tree(ctx, width * 0.03, horizon + 60, 1.1, scene.leaves);
+  if (scene.dark) ferrisWheel(ctx, width * 0.12, horizon + 84);
   else barn(ctx, width * 0.12, horizon + 92);
   hill(ctx, width, height, horizon + 110, 22, 2.1, scene.near);
-  tree(ctx, width * 0.9, horizon + 190, 1.35, leaves);
+  tree(ctx, width * 0.9, horizon + 190, 1.35, scene.leaves);
   hill(ctx, width, height, height - 118, 16, 4, scene.front);
-  fence(ctx, width, height - 62, scene.night ? "#7a6fa8" : "#e8c79a");
+  fence(ctx, width, height - 62, scene.dark ? "#7a6fa8" : "#e8c79a");
   plants(ctx, width, height, theme);
+  if (!scene.moonlit) return;
+  ctx.globalCompositeOperation = "multiply";
+  rect(ctx, 0, 0, width, height, MOONLIGHT);
+  ctx.globalCompositeOperation = "source-over";
+  moonAndStars(ctx, width, horizon, scene);
+  nightLights(ctx, width, height, horizon);
 }
 
-export function drawBackdrop(canvas, theme, pixel) {
+export function drawBackdrop(canvas, theme, { pixel, night }) {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const scale = pixel ? 1 / 3 : Math.min(2, window.devicePixelRatio || 1);
+  // A phone is small, so its big pixels are a little smaller.
+  const scale = pixel ? 1 / (width < 700 ? 3 : 4) : Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
   const ctx = canvas.getContext("2d");
+  if (pixel) {
+    paintPixelScene(ctx, canvas.width, canvas.height, theme, night);
+    return;
+  }
   ctx.scale(scale, scale);
-  const colors = new Set();
-  collectPaints(colors, () => paintScene(ctx, width, height, theme));
-  if (pixel) hardenPixels(ctx, colors);
+  paintScene(ctx, width, height, theme, night);
 }

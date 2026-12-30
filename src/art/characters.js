@@ -25,13 +25,13 @@ function strawHat(ctx, x, y, tilt = 0) {
   ctx.restore();
 }
 
-function pigFace(ctx, blink, chunky) {
+function pigFace(ctx, blink) {
   shape(ctx, "M-16 -13L-19 -24C-12 -27 -6 -23 -5 -18Z", PINK_DARK);
   shape(ctx, "M16 -13L19 -24C12 -27 6 -23 5 -18Z", PINK_DARK);
   blob(ctx, 0, -9, 16.5, 14, PINK);
   blob(ctx, -11, -4, 3.4, 2.3, "#f58ca3", 0);
   blob(ctx, 11, -4, 3.4, 2.3, "#f58ca3", 0);
-  eyes(ctx, [[-7, -10.5], [7, -10.5]], { closed: blink, chunky });
+  eyes(ctx, [[-7, -10.5], [7, -10.5]], { closed: blink });
   blob(ctx, 0, -5, 6.4, 4.6, PINK_DARK);
   blob(ctx, -2.3, -5, 1.1, 1.7, "#a84e63", 0);
   blob(ctx, 2.3, -5, 1.1, 1.7, "#a84e63", 0);
@@ -40,9 +40,9 @@ function pigFace(ctx, blink, chunky) {
 }
 
 export function drawPig(ctx, pose) {
-  const { view, stride, lift, blink, chunky, headOnly = false } = pose;
+  const { view, stride, lift, blink, headOnly = false } = pose;
   if (headOnly) {
-    pigFace(ctx, blink, chunky);
+    pigFace(ctx, blink);
     return;
   }
   shadow(ctx, 0, 19, 15);
@@ -60,7 +60,7 @@ export function drawPig(ctx, pose) {
     blob(ctx, 7, -3, 3.4, 2.2, "#f58ca3", 0);
     blob(ctx, 16, -6.5, 4.4, 5.8, PINK_DARK);
     blob(ctx, 17.2, -7, 1.1, 1.8, "#a84e63", 0);
-    eyes(ctx, [[8.5, -11.5]], { closed: blink, chunky });
+    eyes(ctx, [[8.5, -11.5]], { closed: blink });
     shape(ctx, "M9 0.5q3 1.6 5 -0.6", null, 1.7);
     strawHat(ctx, 0, -20.5, -0.12);
   } else {
@@ -80,7 +80,7 @@ export function drawPig(ctx, pose) {
       box(ctx, -5.5, 4, 11, 8, 2.5, DENIM);
       blob(ctx, -4, 5.6, 1.2, 1.2, "#ffd76a", 0);
       blob(ctx, 4, 5.6, 1.2, 1.2, "#ffd76a", 0);
-      pigFace(ctx, blink, chunky);
+      pigFace(ctx, blink);
     }
   }
   ctx.restore();
@@ -89,7 +89,7 @@ export function drawPig(ctx, pose) {
 const FEATHER = "#fff6e6";
 const COMB = "#e5484d";
 
-function rooster(ctx, { view, stride, lift, blink, alert, chunky }) {
+function rooster(ctx, { view, stride, lift, blink, alert }) {
   shadow(ctx, 0, 19, 13);
   shape(ctx, `M-4 12L${-4 + stride * 3} 18l4 0M4 12L${4 - stride * 3} 18l4 0`, null, 2.8, "#f0982e");
   ctx.save();
@@ -103,7 +103,7 @@ function rooster(ctx, { view, stride, lift, blink, alert, chunky }) {
     shape(ctx, "M3 -16C1 -21 5 -24 7 -20C8 -26 13 -24 12 -19C16 -21 17 -16 14 -14Z", COMB);
     shape(ctx, "M15 -13L23 -10L15 -7Z", "#f7b23b");
     blob(ctx, 14, -4, 2.4, 3.6, COMB);
-    eyes(ctx, [[11, -11.5]], { closed: blink, chunky, size: 2.2, angry: alert });
+    eyes(ctx, [[11, -11.5]], { closed: blink, size: 2.2, angry: alert });
   } else if (view === "back") {
     blob(ctx, 0, 4, 12.5, 11.5, FEATHER);
     blob(ctx, 0, -10, 8.5, 8.5, FEATHER);
@@ -118,7 +118,7 @@ function rooster(ctx, { view, stride, lift, blink, alert, chunky }) {
     shape(ctx, "M-5 -15C-8 -21 -3 -24 -1 -20C0 -26 6 -24 4 -19C8 -20 8 -16 5 -15Z", COMB);
     blob(ctx, 0, -1, 2.6, 3.8, COMB);
     shape(ctx, "M-4 -8L0 -2.6L4 -8C2 -10 -2 -10 -4 -8Z", "#f7b23b");
-    eyes(ctx, [[-5, -11], [5, -11]], { closed: blink, chunky, size: 2.2, angry: alert });
+    eyes(ctx, [[-5, -11], [5, -11]], { closed: blink, size: 2.2, angry: alert });
   }
   ctx.restore();
 }
@@ -126,7 +126,7 @@ function rooster(ctx, { view, stride, lift, blink, alert, chunky }) {
 const HIDE = "#fffaf0";
 const PATCH = "#8a5a3c";
 
-function cow(ctx, { view, stride, lift, blink, alert, chunky }) {
+function cow(ctx, { view, stride, lift, blink, alert }) {
   shadow(ctx, 0, 19, 17);
   ctx.save();
   if (view === "side") {
@@ -143,7 +143,7 @@ function cow(ctx, { view, stride, lift, blink, alert, chunky }) {
     shape(ctx, "M4 -15C7 -19 12 -19 13 -17C13 -11 9 -8 4 -8Z", PATCH, 0);
     blob(ctx, 18, -4, 5.6, 5, "#f6b3b0");
     blob(ctx, 20, -5.4, 1.1, 1.4, "#a2595d", 0);
-    eyes(ctx, [[13, -11.5]], { closed: blink, chunky, size: 2.3, angry: alert });
+    eyes(ctx, [[13, -11.5]], { closed: blink, size: 2.3, angry: alert });
     blob(ctx, 8, 3, 3, 3.4, "#f7c843");
   } else {
     feet(ctx, [[-8, 18], [8, 18]], stride, PATCH, 4.4, 3.6);
@@ -164,7 +164,7 @@ function cow(ctx, { view, stride, lift, blink, alert, chunky }) {
       blob(ctx, 0, -2, 9, 6, "#f6b3b0");
       blob(ctx, -3.4, -3, 1.2, 1.7, "#a2595d", 0);
       blob(ctx, 3.4, -3, 1.2, 1.7, "#a2595d", 0);
-      eyes(ctx, [[-5.4, -11], [5.4, -11]], { closed: blink, chunky, size: 2.3, angry: alert });
+      eyes(ctx, [[-5.4, -11], [5.4, -11]], { closed: blink, size: 2.3, angry: alert });
       blob(ctx, 0, 7, 3, 3.4, "#f7c843");
     }
   }
@@ -175,7 +175,7 @@ const WOOL = "#c9c3cf";
 const WOOL_DARK = "#8d8597";
 const HORN = "#7d5a45";
 
-function goat(ctx, { view, stride, lift, blink, alert, chunky }) {
+function goat(ctx, { view, stride, lift, blink, alert }) {
   shadow(ctx, 0, 19, 15);
   ctx.save();
   if (view === "side") {
@@ -188,7 +188,7 @@ function goat(ctx, { view, stride, lift, blink, alert, chunky }) {
     shape(ctx, "M4 -13C-3 -13 -5 -8 -3 -6C1 -6 5 -8 6 -11Z", WOOL_DARK);
     shape(ctx, "M4 -14C8 -20 15 -18 17 -12L21 -4C21 0 15 1 12 -1C5 0 1 -7 4 -14Z", WOOL);
     shape(ctx, "M12 -0.6C12 5 14 7 16 8C17 5 17 2 17 -0.4Z", "#f4f0f5");
-    eyes(ctx, [[11.5, -11.5]], { closed: blink, chunky, size: 2.3, angry: alert });
+    eyes(ctx, [[11.5, -11.5]], { closed: blink, size: 2.3, angry: alert });
     shape(ctx, "M16 -2.6q2 0.8 3.6 -0.6", null, 1.6);
   } else {
     feet(ctx, [[-7, 18], [7, 18]], stride, WOOL_DARK, 3.8, 3.6);
@@ -203,7 +203,7 @@ function goat(ctx, { view, stride, lift, blink, alert, chunky }) {
     if (view !== "back") shape(ctx, "M-4.5 0C-4 7 -1 10 0 11C1 10 4 7 4.5 0Z", "#f4f0f5");
     shape(ctx, "M-9 -12C-8 -21 8 -21 9 -12C9 -5 6 3 0 3S-9 -5 -9 -12Z", WOOL);
     if (view !== "back") {
-      eyes(ctx, [[-4.6, -10.5], [4.6, -10.5]], { closed: blink, chunky, size: 2.3, angry: alert });
+      eyes(ctx, [[-4.6, -10.5], [4.6, -10.5]], { closed: blink, size: 2.3, angry: alert });
       shape(ctx, "M-2.4 -3.6L0 -1.6L2.4 -3.6Z", WOOL_DARK, 1.4);
     }
   }

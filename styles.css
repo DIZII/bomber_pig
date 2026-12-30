@@ -1,4 +1,11 @@
-/* Both styles share one layout; only the variables and corners differ. */
+/* Drawn for this game, see tools/make_font.py. Whole pixels at 16, 24 and 32 px. */
+@font-face {
+  font-family: "Bomber Pixel";
+  src: url("./assets/fonts/bomber-pixel.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* All looks share one layout; only the variables and corners differ. */
 :root {
   --ink: #4a2f2b;
   --paper: #fff8e6;
@@ -21,7 +28,15 @@
   --radius-m: 13px;
   --radius-s: 9px;
   --round: 50%;
+  --hover: #fff0bd;
+  --picked: #ffe9a6;
+  --locked: #e8dcc6;
+  --rule: #ecd9b3;
+  --best: #b9452a;
+  --veil: rgba(58, 36, 30, 0.5);
+  --on-sun: #4a2f2b;
   --font: "Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", Arial, sans-serif;
+  --title-font: var(--font);
   --chrome: 176px;
   --game-width: clamp(300px, calc((100dvh - var(--chrome)) * 13 / 11), 900px);
 }
@@ -33,11 +48,39 @@
   --radius-s: 0px;
   --round: 0px;
   --font: "Lucida Console", "DejaVu Sans Mono", Menlo, "Courier New", monospace;
+  --title-font: "Bomber Pixel", var(--font);
+  --ink: #2b1328;
+  --text: #2b1328;
+}
+
+/* The farm at night: dark panels, moonlit wood, lamps stay warm. */
+:root[data-time="night"] {
+  color-scheme: dark;
+  --ink: #14122e;
+  --paper: #323a6e;
+  --paper-lip: #232a55;
+  --field: #232a55;
+  --text: #f3eeff;
+  --muted: #b9bce6;
+  --wood: #4f4377;
+  --wood-dark: #3c3260;
+  --wood-lip: #2a2349;
+  --cream: #fff3dc;
+  --berry: #ff8598;
+  --leaf-soft: #2f6257;
+  --hover: #46508f;
+  --picked: #5b5fa8;
+  --locked: #2b3160;
+  --rule: #48518c;
+  --best: #ffd34f;
+  --veil: rgba(14, 13, 40, 0.55);
 }
 
 * { box-sizing: border-box; }
 
 html { min-width: 320px; background: #82c467; }
+
+[data-time="night"] { background: #2b3f56; }
 
 body {
   min-height: 100vh;
@@ -132,7 +175,7 @@ button { color: inherit; font: inherit; }
   cursor: pointer;
 }
 
-.icon-button:hover { background: #fff0bd; }
+.icon-button:hover { background: var(--hover); }
 
 .icon-button:active,
 .primary-button:active { transform: translateY(2px); }
@@ -251,8 +294,7 @@ a:focus-visible {
 }
 
 [data-screen="game"] .level-bar,
-[data-screen="menu"] .hud,
-[data-screen="game"] footer { display: none; }
+[data-screen="menu"] .hud { display: none; }
 
 .canvas-wrap { position: relative; overflow: hidden; background: var(--wood-lip); }
 
@@ -266,7 +308,7 @@ a:focus-visible {
   place-items: center;
   overflow-y: auto;
   visibility: hidden;
-  background: rgba(58, 36, 30, 0.5);
+  background: var(--veil);
   opacity: 0;
   transition: opacity 180ms ease, visibility 180ms ease;
 }
@@ -294,6 +336,7 @@ a:focus-visible {
   padding: 5px 12px;
   border: 2px solid var(--ink);
   border-radius: calc(var(--radius-m) * 2);
+  color: var(--on-sun);
   background: var(--sun);
   font-size: 11px;
   font-weight: 900;
@@ -374,15 +417,20 @@ a:focus-visible {
 
 .level-map .is-completed button { background: var(--leaf-soft); }
 
-.level-map button[aria-current] { background: #ffe9a6; box-shadow: 0 0 0 4px var(--accent); }
+.level-map button[aria-current] { background: var(--picked); box-shadow: 0 0 0 4px var(--accent); }
 
-.level-map button:disabled { background: #e8dcc6; cursor: not-allowed; }
+.level-map button:disabled { background: var(--locked); cursor: not-allowed; }
 
 .level-map button:disabled .icon { opacity: 0.6; }
 
 .quick-rules { display: flex; justify-content: center; gap: 12px; margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.3; }
 
 .quick-rules span { display: flex; max-width: 150px; align-items: center; gap: 7px; text-align: left; }
+
+.overlay-panel .credits { margin: 14px auto 0; color: var(--muted); font-size: 11.5px; }
+
+/* Only the start screen has the map and the signature. */
+.level-map[hidden] ~ .credits { display: none; }
 
 .toast {
   position: absolute;
@@ -392,6 +440,7 @@ a:focus-visible {
   padding: 8px 16px;
   border: var(--line) solid var(--ink);
   border-radius: var(--radius-m);
+  color: var(--on-sun);
   background: var(--sun);
   font-size: 14px;
   font-weight: 900;
@@ -440,6 +489,7 @@ a:focus-visible {
   padding: 5px 9px;
   border: 2px solid var(--ink);
   border-radius: calc(var(--radius-m) * 2);
+  color: var(--on-sun);
   background: var(--sun);
   font-size: 11px;
   font-weight: 900;
@@ -448,7 +498,7 @@ a:focus-visible {
 .leaderboard-card table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; table-layout: fixed; }
 
 .leaderboard-card th,
-.leaderboard-card td { padding: 7px 3px; border-top: 2px solid #ecd9b3; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.leaderboard-card td { padding: 7px 3px; border-top: 2px solid var(--rule); overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 
 .leaderboard-card th { color: var(--muted); font-size: 11px; }
 
@@ -458,11 +508,11 @@ a:focus-visible {
 .leaderboard-card th:nth-child(2),
 .leaderboard-card td:nth-child(2) { width: 38%; text-align: left; }
 
-.leaderboard-card tbody tr:first-child td { color: var(--accent-lip); font-weight: 900; }
+.leaderboard-card tbody tr:first-child td { color: var(--best); font-weight: 900; }
 
 .leaderboard-card .empty-ranking td { padding: 18px 4px; color: var(--muted); font-weight: 400; text-align: center; white-space: normal; }
 
-.leaderboard-card tbody tr.is-mine td { background: #ffe9a6; }
+.leaderboard-card tbody tr.is-mine td { background: var(--picked); }
 
 .ranking-tabs { display: flex; gap: 6px; padding-bottom: 9px; }
 
@@ -529,14 +579,15 @@ kbd {
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
+  color: var(--text);
 }
 
 .d-pad button.is-pressed,
 .touch-bomb:active { box-shadow: inset 0 -2px 0 var(--paper-lip); transform: translateY(2px); }
 
-.d-pad button.is-pressed { background: var(--sun); }
+.d-pad button.is-pressed { color: var(--on-sun); background: var(--sun); }
 
-.d-pad button i { width: 0; height: 0; border: 10px solid transparent; border-top-width: 0; border-bottom: 15px solid var(--ink); }
+.d-pad button i { width: 0; height: 0; border: 10px solid transparent; border-top-width: 0; border-bottom: 15px solid currentColor; }
 
 .d-pad button:nth-child(1) { grid-area: 1 / 2; }
 .d-pad button:nth-child(2) { grid-area: 2 / 1; }
@@ -560,40 +611,29 @@ kbd {
 
 .touch-bomb:active { box-shadow: inset 0 -3px 0 var(--accent-lip); }
 
-footer {
-  display: flex;
-  width: min(1460px, calc(100% - 32px));
-  justify-content: space-between;
-  gap: 6px 20px;
-  margin: 0 auto;
-  padding: 8px 0 16px;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-  text-shadow: 0 1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink);
+/* Headings use the pixel font in whole steps of 8 px; small text keeps a plain monospaced one. */
+[data-style="pixel"] :is(.brand-copy strong, .overlay-panel h1, .hud-item strong, .level-copy strong, .primary-button, .mission-card strong, .mission-number, .leaderboard-card h2, .overlay-kicker, .ranking-badge, .touch-bomb, .toast) {
+  font-family: var(--title-font);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.25;
 }
-
-/* Monospaced letters are wide, so the pixel style sets them a little smaller. */
-[data-style="pixel"] .brand-copy strong { font-size: 23px; letter-spacing: -1px; }
+[data-style="pixel"] .brand-copy strong { font-size: 24px; line-height: 1; }
 [data-style="pixel"] .brand-copy small { letter-spacing: 0; }
-[data-style="pixel"] .overlay-panel h1 { font-size: clamp(22px, 3.8vh, 34px); letter-spacing: -1px; }
+[data-style="pixel"] .overlay-panel h1 { font-size: 32px; line-height: 1.15; }
+[data-style="pixel"] .primary-button,
+[data-style="pixel"] .mission-number { font-size: 24px; }
 [data-style="pixel"] .overlay-panel p { font-size: 13px; }
-[data-style="pixel"] .hud-item strong { font-size: clamp(13px, 1.2vw, 17px); }
+[data-style="pixel"] .overlay-panel .credits { font-size: 11px; }
 [data-style="pixel"] .hud-item small { font-size: 10px; letter-spacing: -0.3px; }
-[data-style="pixel"] .level-copy strong,
-[data-style="pixel"] .primary-button { font-size: 16px; }
-[data-style="pixel"] .mission-card strong,
-[data-style="pixel"] .leaderboard-card h2 { font-size: 13px; }
-[data-style="pixel"] .leaderboard-card table,
-[data-style="pixel"] .toast { font-size: 12px; }
+[data-style="pixel"] .leaderboard-card table { font-size: 12px; }
 [data-style="pixel"] .keyboard-help p,
 [data-style="pixel"] .keyboard-help p small,
-[data-style="pixel"] .quick-rules,
-[data-style="pixel"] footer { font-size: 11px; }
+[data-style="pixel"] .quick-rules { font-size: 11px; }
 
 @media (max-width: 1140px) {
-  .page-shell,
-  footer { width: min(900px, calc(100% - 24px)); }
+  .page-shell { width: min(900px, calc(100% - 24px)); }
 
   .play-layout {
     grid-template-areas:
@@ -624,7 +664,7 @@ footer {
   .header-actions { gap: 4px; }
   .icon-button { width: 36px; height: 36px; border-width: 2px; }
   .level-bar { grid-template-columns: minmax(0, 1fr) 128px; gap: 8px; padding: 4px 9px; }
-  .hud { height: 48px; }
+  .hud { height: 48px; grid-template-columns: 0.75fr 0.75fr 0.75fr 1.4fr 1.25fr 1.1fr; }
   .hud-item { gap: 0; padding: 2px 1px 6px; }
   .hud-item + .hud-item { border-left-width: 2px; }
   .hud .icon { display: none; }
@@ -641,14 +681,24 @@ footer {
   .level-map { margin-bottom: 11px; }
   .level-map button { width: 42px; height: 42px; }
   .primary-button { padding: 9px 20px 13px; font-size: 16px; }
-  footer { flex-direction: column; text-align: center; }
 
-  [data-style="pixel"] .brand-copy strong { font-size: 15px; }
+  [data-style="pixel"] .brand-copy strong { font-size: 16px; }
   [data-style="pixel"] .brand-copy small { font-size: 8px; }
-  [data-style="pixel"] .overlay-panel h1 { font-size: 19px; }
+  [data-style="pixel"] .overlay-panel h1 { font-size: 24px; }
   [data-style="pixel"] .overlay-panel p { font-size: 11.5px; }
   [data-style="pixel"] .hud-item small { font-size: 8px; }
-  [data-style="pixel"] .hud-item strong { font-size: 13px; }
+}
+
+/* Five buttons leave a narrow phone room for a name in two lines, or for the pig alone. */
+@media (max-width: 480px) {
+  .brand-copy strong,
+  [data-style="pixel"] .brand-copy strong { font-size: 16px; line-height: 1.05; }
+  .brand-copy em { display: block; }
+  .brand-copy small { display: none; }
+}
+
+@media (max-width: 350px) {
+  .brand-copy { display: none; }
 }
 
 /* Touch, upright: controls sit under the field, everything else waits in the menu. */
@@ -679,7 +729,7 @@ footer {
     align-items: center;
     gap: 8px;
   }
-  [data-screen="game"] .hud { height: 46px; }
+  [data-screen="game"] .hud { height: 46px; grid-template-columns: 0.75fr 0.75fr 0.75fr 1.4fr 1.25fr 1.1fr; }
   [data-screen="game"] .hud .icon { display: none; }
   [data-screen="game"] .touch-controls { display: contents; }
   [data-screen="game"] .d-pad { grid-area: pad; justify-self: center; }

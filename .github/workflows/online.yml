@@ -71,8 +71,9 @@ jobs:
       - name: Prepare the game for the preview
         if: steps.cloudflare.outputs.ready && env.ENVIRONMENT == 'preview'
         run: |
-          mkdir preview
+          mkdir -p preview/assets
           cp -r ../index.html ../styles.css ../src preview/
+          cp -r ../assets/fonts preview/assets/
           echo 'export const LEADERBOARD_URL = location.origin;' > preview/src/config.js
 
       - name: Publish

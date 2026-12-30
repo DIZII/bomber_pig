@@ -3,6 +3,20 @@ import { blob, box, shape } from "./shapes.js";
 const MAX_PARTICLES = 220;
 const between = (from, to) => from + Math.random() * (to - from);
 
+function paintSmooth(ctx, { kind, x, y, angle, size, color }, left) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = Math.min(1, left * 2);
+  if (kind === "straw") box(ctx, -size / 2, -1.4, size, 2.8, 1.4, color, 0);
+  if (kind === "puff") blob(ctx, 0, 0, size * (1.3 - left * 0.6), size * (1.3 - left * 0.6), color, 0);
+  if (kind === "star") {
+    ctx.scale(size / 6, size / 6);
+    shape(ctx, "M0 -6L1.8 -1.8L6 0L1.8 1.8L0 6L-1.8 1.8L-6 0L-1.8 -1.8Z", color, 1);
+  }
+  ctx.restore();
+}
+
 /** Short-lived decoration in field pixels. It never influences the game itself. */
 export function createEffects({ calm = false } = {}) {
   let particles = [];
@@ -65,33 +79,28 @@ export function createEffects({ calm = false } = {}) {
     offset(time) {
       return { x: Math.sin(time * 71) * shake, y: Math.cos(time * 57) * shake };
     },
-    /** Labels can be drawn apart, because small letters need full resolution. */
-    draw(ctx, { labels = true, shapes = true } = {}) {
+    /** Everything but the labels; a style may bring its own way to paint a particle. */
+    draw(ctx, paint = paintSmooth) {
       for (const particle of particles) {
-        if (particle.kind === "text" ? !labels : !shapes) continue;
-        const left = 1 - particle.age / particle.life;
-        ctx.save();
-        ctx.translate(particle.x, particle.y);
-        ctx.rotate(particle.angle);
-        ctx.globalAlpha = Math.min(1, left * 2);
-        if (particle.kind === "straw") box(ctx, -particle.size / 2, -1.4, particle.size, 2.8, 1.4, particle.color, 0);
-        if (particle.kind === "puff") blob(ctx, 0, 0, particle.size * (1.3 - left * 0.6), particle.size * (1.3 - left * 0.6), particle.color, 0);
-        if (particle.kind === "star") {
-          ctx.scale(particle.size / 6, particle.size / 6);
-          shape(ctx, "M0 -6L1.8 -1.8L6 0L1.8 1.8L0 6L-1.8 1.8L-6 0L-1.8 -1.8Z", particle.color, 1);
-        }
-        if (particle.kind === "text") {
-          ctx.font = '900 15px "Arial Rounded MT Bold", "Trebuchet MS", sans-serif';
-          ctx.textAlign = "center";
-          ctx.lineJoin = "round";
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = "#4a2f2b";
-          ctx.fillStyle = "#fff3b0";
-          ctx.strokeText(particle.text, 0, 0);
-          ctx.fillText(particle.text, 0, 0);
-        }
-        ctx.restore();
+        if (particle.kind !== "text") paint(ctx, particle, 1 - particle.age / particle.life);
       }
+    },
+    /** Labels come last and in full resolution: small letters need it. */
+    drawLabels(ctx, font) {
+      ctx.save();
+      ctx.font = font;
+      ctx.textAlign = "center";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#4a2f2b";
+      ctx.fillStyle = "#fff3b0";
+      for (const { kind, x, y, text, age, life } of particles) {
+        if (kind !== "text") continue;
+        ctx.globalAlpha = Math.min(1, (1 - age / life) * 2);
+        ctx.strokeText(text, x, y);
+        ctx.fillText(text, x, y);
+      }
+      ctx.restore();
     },
   };
 }

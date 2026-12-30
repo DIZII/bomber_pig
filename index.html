@@ -24,7 +24,8 @@
           </span>
         </a>
         <div class="header-actions">
-          <button class="icon-button" id="styleButton" type="button" aria-label="Включить пиксельный стиль" title="Сменить стиль"><canvas class="icon" data-icon="brush" data-size="24" aria-hidden="true"></canvas></button>
+          <button class="icon-button" id="styleButton" type="button" aria-label="Включить пиксельный стиль" title="Мультяшный или пиксельный стиль"><canvas class="icon" data-icon="brush" data-size="24" aria-hidden="true"></canvas></button>
+          <button class="icon-button" id="nightButton" type="button" aria-label="Включить ночную ферму" title="День или ночь"><canvas class="icon" data-icon="moon" data-size="24" aria-hidden="true"></canvas></button>
           <button class="icon-button" id="soundButton" type="button" aria-label="Выключить звук" title="Все звуки"><canvas class="icon" data-icon="sound" data-size="24" aria-hidden="true"></canvas></button>
           <button class="icon-button" id="musicButton" type="button" aria-label="Выключить музыку" title="Музыка"><canvas class="icon" data-icon="music" data-size="24" aria-hidden="true"></canvas></button>
           <button class="icon-button" id="pauseButton" type="button" aria-label="Пауза" title="Пауза"><canvas class="icon" data-icon="pause" data-size="24" aria-hidden="true"></canvas></button>
@@ -85,6 +86,7 @@
                   <span><canvas class="icon" data-icon="hay" data-size="24" aria-hidden="true"></canvas> В сене ключ и усиления</span>
                   <span><canvas class="icon" data-icon="key" data-size="24" aria-hidden="true"></canvas> Ключ открывает ворота</span>
                 </div>
+                <p class="credits">Сделано с заботой о свинках. Bomber Pig · версия 0.13</p>
               </div>
             </div>
             <div class="toast" id="gameToast" role="status"></div>
@@ -146,12 +148,6 @@
         </section>
       </div>
     </main>
-
-    <footer>
-      <span>Сделано с заботой о свинках</span>
-      <span>Графика и музыка нарисованы и сыграны кодом</span>
-      <span>Bomber Pig · версия 0.12</span>
-    </footer>
 
     <script type="module" src="./src/game.js"></script>
   </body>

@@ -196,7 +196,7 @@ export function drawBlast(ctx, life, time, seed) {
   for (const [radius, color] of [[26, "#ef5b34"], [20.5, "#ff9a35"], [14, "#ffd95a"], [7, "#fffbe0"]]) {
     const spread = radius * 0.42 * size;
     const petal = Math.max(0, radius * 0.66 * size + wobble * size);
-    rect(ctx, 0, 0, 0, 0, color);
+    ctx.fillStyle = color;
     ctx.beginPath();
     for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
       ctx.moveTo(dx * spread + petal, dy * spread);
