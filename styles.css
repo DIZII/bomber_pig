@@ -524,8 +524,7 @@ button {
   width: 100%;
   height: auto;
   aspect-ratio: 13 / 11;
-  background: #91c966;
-  image-rendering: pixelated;
+  background: #a9da86;
   outline: 0;
 }
 

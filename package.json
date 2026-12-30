@@ -5,7 +5,7 @@
   "description": "Фермерская аркада по мотивам классического Bomberman",
   "type": "module",
   "scripts": {
-    "build": "node --check src/game.js && node --check src/level.js && node --check src/levels.js && node --check src/leaderboard.js && node --check src/grid-motion.js && node --check src/input.js && node --check src/campaign.js && node --check src/enemy-ai.js && node --test tests/*.test.mjs",
+    "build": "node --check src/game.js && node --check src/level.js && node --check src/levels.js && node --check src/leaderboard.js && node --check src/grid-motion.js && node --check src/input.js && node --check src/campaign.js && node --check src/enemy-ai.js && node --check src/audio.js && node --check src/art/shapes.js && node --check src/art/characters.js && node --check src/art/scenery.js && node --check src/art/effects.js && node --check src/art/renderer.js && node --test tests/*.test.mjs",
     "dev": "python3 -m http.server 4173",
     "start": "python3 -m http.server 4173",
     "test": "node --test tests/*.test.mjs"
