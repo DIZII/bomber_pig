@@ -1,0 +1,100 @@
+name: Test and publish online
+
+# main updates the real leaderboard server, other branches update one shared preview of the whole game.
+on:
+  push:
+    branches:
+      - main
+      - "claude/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: online-${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check and test
+        run: npm run build
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER: npx --yes wrangler@4.177.0
+      DATABASE: ${{ github.ref == 'refs/heads/main' && 'bomber-pig' || 'bomber-pig-preview' }}
+      ENVIRONMENT: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Check that Cloudflare is connected
+        id: cloudflare
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Cloudflare secrets are not set, so nothing was published. See server/README.md."
+          fi
+
+      - name: Find or create the database
+        if: steps.cloudflare.outputs.ready
+        run: |
+          find_id() {
+            $WRANGLER d1 list --json | jq -r --arg name "$DATABASE" '.[] | select(.name == $name) | .uuid'
+          }
+          id=$(find_id)
+          if [ -z "$id" ]; then
+            $WRANGLER d1 create "$DATABASE"
+            id=$(find_id)
+          fi
+          test -n "$id"
+          sed -i "s/DATABASE_ID/$id/" wrangler.toml
+          $WRANGLER d1 migrations apply "$DATABASE" --env "$ENVIRONMENT" --remote
+
+      - name: Prepare the game for the preview
+        if: steps.cloudflare.outputs.ready && env.ENVIRONMENT == 'preview'
+        run: |
+          mkdir preview
+          cp -r ../index.html ../styles.css ../src preview/
+          echo 'export const LEADERBOARD_URL = location.origin;' > preview/src/config.js
+
+      - name: Publish
+        if: steps.cloudflare.outputs.ready
+        run: |
+          set -o pipefail
+          $WRANGLER deploy --env "$ENVIRONMENT" | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          test -n "$url"
+          echo "url=$url" >> "$GITHUB_ENV"
+          echo "Published: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the live server
+        if: steps.cloudflare.outputs.ready
+        run: |
+          fetch() { curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors "$@"; }
+          fetch -H "Origin: https://dizii.github.io" -D headers.txt "$url/scores?level=first-pasture" | jq -e '.entries | type == "array"'
+          fetch -d '{"level":"first-pasture"}' "$url/runs" | jq -e '.run | length == 36'
+          if [ "$ENVIRONMENT" = production ]; then
+            # The published game must point at the server that was just deployed.
+            grep -F "\"$url\"" ../src/config.js
+            grep -i "access-control-allow-origin: https://dizii.github.io" headers.txt
+          else
+            fetch "$url/" | grep -F "Bomber Pig"
+          fi

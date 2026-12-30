@@ -13,15 +13,22 @@
 
 ## Публикация
 
-Нужны Node.js и аккаунт Cloudflare. Команды выполняются в папке `server`:
+Всё происходит в GitHub Actions, на компьютер ничего ставить не нужно. Файл `.github/workflows/online.yml` прогоняет тесты, сам находит или создаёт базу, обновляет её и публикует сервер:
 
-1. `npx wrangler login`
-2. `npx wrangler d1 create bomber-pig`, полученный `database_id` вставить в `wrangler.toml`
-3. `npx wrangler d1 migrations apply bomber-pig --remote`
-4. `npx wrangler deploy`, полученный адрес вставить в `../src/config.js`
+- ветка `main` обновляет настоящий сервер рейтинга с базой `bomber-pig`;
+- ветки `claude/**` обновляют пробную версию всей игры с отдельной базой `bomber-pig-preview`.
 
-Пока адрес в `src/config.js` пустой, игра хранит результаты только в браузере.
+Один раз нужно подключить Cloudflare. В настройках репозитория, в разделе Settings, Secrets and variables, Actions, добавьте:
+
+1. `CLOUDFLARE_API_TOKEN`: токен с правами Workers Scripts: Edit и D1: Edit;
+2. `CLOUDFLARE_ACCOUNT_ID`: номер аккаунта Cloudflare.
+
+Пока их нет, тесты идут, а публикация пропускается. Адрес сервера записан в `src/config.js`. Если он пустой, игра хранит результаты только в браузере.
 
 ## Если нужно убрать запись
 
-`npx wrangler d1 execute bomber-pig --remote --command "DELETE FROM scores WHERE name = 'Имя'"`
+В панели Cloudflare откройте базу `bomber-pig`, вкладку Console, и выполните:
+
+```sql
+DELETE FROM scores WHERE name = 'Имя';
+```

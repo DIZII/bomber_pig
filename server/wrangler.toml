@@ -1,21 +1,40 @@
+# The workflow in .github/workflows/online.yml finds or creates the databases and fills in DATABASE_ID.
 name = "bomber-pig-leaderboard"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
-[vars]
-ALLOWED_ORIGINS = "https://dizii.github.io,http://localhost:4173,http://localhost:4174"
+[env.production]
+name = "bomber-pig-leaderboard"
 
-# Paste the id printed by: npx wrangler d1 create bomber-pig
-[[d1_databases]]
+[env.production.vars]
+ALLOWED_ORIGINS = "https://dizii.github.io"
+
+[[env.production.d1_databases]]
 binding = "DB"
 database_name = "bomber-pig"
-database_id = "PASTE_DATABASE_ID"
+database_id = "DATABASE_ID"
 migrations_dir = "migrations"
 
-[[ratelimits]]
+[[env.production.ratelimits]]
 name = "LIMITER"
 namespace_id = "4101"
+simple = { limit = 30, period = 60 }
 
-[ratelimits.simple]
-limit = 30
-period = 60
+# The preview serves the game and its own leaderboard from one address, apart from real results.
+[env.preview]
+name = "bomber-pig-preview"
+assets = { directory = "preview" }
+
+[env.preview.vars]
+ALLOWED_ORIGINS = ""
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "bomber-pig-preview"
+database_id = "DATABASE_ID"
+migrations_dir = "migrations"
+
+[[env.preview.ratelimits]]
+name = "LIMITER"
+namespace_id = "4102"
+simple = { limit = 30, period = 60 }
