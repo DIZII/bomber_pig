@@ -1,0 +1,21 @@
+name = "bomber-pig-leaderboard"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://dizii.github.io,http://localhost:4173,http://localhost:4174"
+
+# Paste the id printed by: npx wrangler d1 create bomber-pig
+[[d1_databases]]
+binding = "DB"
+database_name = "bomber-pig"
+database_id = "PASTE_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "4101"
+
+[ratelimits.simple]
+limit = 30
+period = 60

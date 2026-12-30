@@ -8,6 +8,9 @@ import {
   loadoutForLevel,
   normalizeProgress,
 } from "./campaign.js";
+import { LEADERBOARD_URL } from "./config.js";
+import { createOnlineBoard } from "./online.js";
+import { GUARD_REWARDS, HAY_POINTS, ITEM_POINTS, escapeScore } from "./rules.js";
 import { KEY_DIRECTIONS, directionFromOffset, isGameKeyEvent } from "./input.js";
 import { createAudio } from "./audio.js";
 import { createEffects } from "./art/effects.js";
@@ -36,11 +39,9 @@ const ENEMY_BASE_SPEED = Object.freeze({
   goat: 1.75,
 });
 
-const GUARD_REWARDS = Object.freeze({ rooster: 300, cow: 400, goat: 500 });
 const TURN_BUFFER_SECONDS = 0.22;
 const RESULT_CLICK_GUARD_MS = 600;
 const COW_CHARGE_BOOST = 1.45;
-const ESCAPE_BONUS = 500;
 const HURRY_SECONDS = 30;
 const overlay = document.querySelector("#gameOverlay");
 const overlayKicker = document.querySelector("#overlayKicker");
@@ -64,6 +65,9 @@ const missionNumber = document.querySelector("#missionNumber");
 const missionText = document.querySelector("#missionText");
 const rankingLevelName = document.querySelector("#rankingLevelName");
 const leaderboardList = document.querySelector("#leaderboardList");
+const rankingTabs = document.querySelector("#rankingTabs");
+const rankingNote = document.querySelector("#rankingNote");
+const rankingBadge = document.querySelector("#rankingBadge");
 
 const hud = {
   lives: document.querySelector("#livesValue"),
@@ -84,6 +88,7 @@ const PROGRESS_STORAGE_KEY = "bomberPigProgress:v1";
 const PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName";
 const SELECTED_LEVEL_STORAGE_KEY = "bomberPigSelectedLevel";
 const MUTED_STORAGE_KEY = "bomberPigMuted";
+const PLAYER_ID_STORAGE_KEY = "bomberPigPlayerId";
 const STYLE_STORAGE_KEY = "bomberPigStyle";
 const MUSIC_OFF_STORAGE_KEY = "bomberPigMusicOff";
 const game = {
@@ -91,6 +96,10 @@ const game = {
   levelIndex: 0,
   playerName: "Хрю",
   leaderboards: {},
+  // Shared results by level: entries, or null when the server did not answer.
+  sharedBoards: {},
+  sharedTab: true,
+  round: null,
   progress: { completed: [], loadouts: {} },
   hasKey: false,
   advanceAfterWin: false,
@@ -161,33 +170,92 @@ function formatClock(secondsValue) {
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** A random id tells one player's results apart; it says nothing about the person. */
+function loadPlayerId() {
+  try {
+    const saved = localStorage.getItem(PLAYER_ID_STORAGE_KEY);
+    if (saved) return saved;
+    const created = crypto.randomUUID();
+    localStorage.setItem(PLAYER_ID_STORAGE_KEY, created);
+    return created;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+const onlineBoard = createOnlineBoard({
+  url: LEADERBOARD_URL,
+  player: LEADERBOARD_URL ? loadPlayerId() : "",
+});
+
+async function refreshSharedBoard(levelId) {
+  if (!onlineBoard.enabled) return;
+  const entries = await onlineBoard.top(levelId);
+  // A failed refresh must not wipe results that are already on screen.
+  game.sharedBoards[levelId] = entries ?? game.sharedBoards[levelId] ?? null;
+  if (levelId === currentLevel().id) renderLeaderboard();
+}
+
+function rankingRow(values, className = "") {
+  const row = document.createElement("tr");
+  row.className = className;
+  for (const value of values) {
+    const cell = document.createElement("td");
+    cell.textContent = String(value);
+    row.append(cell);
+  }
+  return row;
+}
+
+/** The server marks own results only right after a save, so later they are matched with this browser's list. */
+function isOwnResult(levelId, { name, score }) {
+  const own = game.leaderboards[levelId];
+  return Array.isArray(own) && own.some((entry) => entry.name === name && entry.score === score);
+}
+
 function renderLeaderboard() {
   const level = currentLevel();
-  const entries = Array.isArray(game.leaderboards[level.id]) ? game.leaderboards[level.id] : [];
+  const shared = onlineBoard.enabled && game.sharedTab;
+  const stored = shared ? game.sharedBoards[level.id] : game.leaderboards[level.id];
+  const entries = Array.isArray(stored) ? stored : [];
+
   rankingLevelName.textContent = level.name;
-  leaderboardList.replaceChildren();
+  rankingTabs.hidden = !onlineBoard.enabled;
+  rankingNote.hidden = !shared;
+  rankingBadge.textContent = shared ? "ТОП-10" : "ТОП-5";
+  for (const tab of rankingTabs.children) tab.setAttribute("aria-pressed", String((tab.dataset.board === "shared") === shared));
 
   if (entries.length === 0) {
-    const row = document.createElement("tr");
-    row.className = "empty-ranking";
-    const cell = document.createElement("td");
-    cell.colSpan = 4;
-    cell.textContent = "Здесь появится первый побег";
-    row.append(cell);
-    leaderboardList.append(row);
+    let text = "Здесь появится первый побег";
+    if (shared && stored === undefined) text = "Загружаю рейтинг";
+    if (shared && stored === null) text = "Общий рейтинг сейчас недоступен. Твои результаты сохраняются в этом браузере";
+    const row = rankingRow([text], "empty-ranking");
+    row.firstChild.colSpan = 4;
+    leaderboardList.replaceChildren(row);
     return;
   }
+  leaderboardList.replaceChildren(...entries.map((entry, index) => rankingRow(
+    [index + 1, entry.name, Number(entry.score).toLocaleString("ru-RU"), formatClock(entry.timeLeft)],
+    shared && (entry.mine || isOwnResult(level.id, entry)) ? "is-mine" : "",
+  )));
+}
 
-  entries.forEach((entry, index) => {
-    const row = document.createElement("tr");
-    const values = [index + 1, entry.name, Number(entry.score).toLocaleString("ru-RU"), formatClock(entry.timeLeft)];
-    for (const value of values) {
-      const cell = document.createElement("td");
-      cell.textContent = String(value);
-      row.append(cell);
-    }
-    leaderboardList.append(row);
-  });
+rankingTabs.addEventListener("click", (event) => {
+  const { board } = event.target.dataset;
+  if (!board) return;
+  game.sharedTab = board === "shared";
+  renderLeaderboard();
+});
+
+/** Sends the result and, if the player still looks at it, adds the shared place. */
+async function shareResult(round) {
+  const saved = await onlineBoard.save(round);
+  if (!saved) return;
+  game.sharedBoards[round.level] = saved.entries;
+  if (round.level === currentLevel().id) renderLeaderboard();
+  if (game.round === round && game.state === "won") {
+    overlayText.textContent += ` Среди всех игроков: ${saved.placement}.`;
+  }
 }
 
 function updateMission() {
@@ -246,6 +314,7 @@ function setSetupLocked(locked) {
 
 function showLevelMenu() {
   const level = currentLevel();
+  refreshSharedBoard(level.id);
   showOverlay({
     kicker: `ПОБЕГ: УРОВЕНЬ ${level.number} ИЗ ${LEVELS.length}`,
     title: `<em>${level.name}</em>`,
@@ -305,6 +374,7 @@ function startGame() {
   }
   resetGame();
   setState("playing");
+  game.round = { level: currentLevel().id, run: onlineBoard.openRun(currentLevel().id) };
   game.advanceAfterWin = false;
   setSetupLocked(true);
   setIcon(pauseButton, "pause", game.pixelStyle);
@@ -368,7 +438,7 @@ function finishGame(won, { timeUp = false } = {}) {
   game.resultShownAt = performance.now();
   setSetupLocked(false);
   if (won) {
-    game.score += ESCAPE_BONUS + Math.ceil(game.time) * 10;
+    game.score = escapeScore(game.score, game.time);
     game.progress = completeLevel(game.progress, LEVELS, game.levelIndex, game.player);
     writeStored(PROGRESS_STORAGE_KEY, game.progress);
     const result = addLeaderboardEntry(game.leaderboards, currentLevel().id, {
@@ -385,9 +455,11 @@ function finishGame(won, { timeUp = false } = {}) {
     showOverlay({
       kicker: game.advanceAfterWin ? "ВОРОТА ПОЗАДИ" : "ПОБЕГ УДАЛСЯ",
       title: game.advanceAfterWin ? "Хрю стала<br /><em>ближе к свободе</em>" : "Хрю<br /><em>на свободе!</em>",
-      text: `${game.advanceAfterWin ? "Усиления остаются с тобой." : "Ферма осталась за холмом, впереди целый мир."} Счёт: ${game.score.toLocaleString("ru-RU")}. Место в рейтинге уровня: ${result.placement}.`,
+      text: `${game.advanceAfterWin ? "Усиления остаются с тобой." : "Ферма осталась за холмом, впереди целый мир."} Счёт: ${game.score.toLocaleString("ru-RU")}. ${onlineBoard.enabled ? "Среди твоих результатов" : "Место в рейтинге уровня"}: ${result.placement}.`,
       button: game.advanceAfterWin ? "ДАЛЬШЕ" : "СЫГРАТЬ ЕЩЁ",
     });
+    Object.assign(game.round, { name: game.playerName, score: game.score, timeLeft: Math.ceil(game.time) });
+    shareResult(game.round);
   } else {
     game.advanceAfterWin = false;
     audio.play("lose");
@@ -555,7 +627,7 @@ function detonate(bomb) {
   for (const cell of cells) {
     if (game.grid[cell.row][cell.col] === HAY) {
       game.grid[cell.row][cell.col] = FLOOR;
-      game.score += 25;
+      game.score += HAY_POINTS;
       effects.straw(...cellCentre(cell));
       const key = keyOf(cell.col, cell.row);
       const hidden = game.hidden[key];
@@ -679,7 +751,7 @@ function collectItems() {
       showToast(game.exit ? "Ключ у тебя! Беги к воротам" : "Ключ у тебя! Ищи ворота");
       updateMission();
     }
-    game.score += 200;
+    game.score += ITEM_POINTS;
     effects.sparkle(...cellCentre(item));
     audio.play(item.type === "key" ? "key" : "pickup");
     return false;

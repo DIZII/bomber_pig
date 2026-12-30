@@ -115,14 +115,19 @@
                 <small>ЛУЧШИЕ БЕГЛЕЦЫ</small>
                 <h2 id="leaderboardTitle">Рейтинг: <span id="rankingLevelName">Первый загон</span></h2>
               </div>
-              <span class="ranking-badge">ТОП-5</span>
+              <span class="ranking-badge" id="rankingBadge">ТОП-5</span>
             </header>
+            <div class="ranking-tabs" id="rankingTabs" hidden>
+              <button type="button" data-board="shared" aria-pressed="true">Все игроки</button>
+              <button type="button" data-board="own" aria-pressed="false">Мои</button>
+            </div>
             <table>
               <thead><tr><th>№</th><th>Игрок</th><th>Очки</th><th>Время</th></tr></thead>
               <tbody id="leaderboardList">
                 <tr class="empty-ranking"><td colspan="4">Здесь появится первый побег</td></tr>
               </tbody>
             </table>
+            <p class="ranking-note" id="rankingNote" hidden>Имя и результат увидят все игроки.</p>
           </article>
           <div class="keyboard-help" aria-label="Управление с клавиатуры">
             <div>
@@ -145,7 +150,7 @@
     <footer>
       <span>Сделано с заботой о свинках</span>
       <span>Графика и музыка нарисованы и сыграны кодом</span>
-      <span>Bomber Pig · версия 0.11</span>
+      <span>Bomber Pig · версия 0.12</span>
     </footer>
 
     <script type="module" src="./src/game.js"></script>
