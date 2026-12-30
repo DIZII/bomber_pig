@@ -74,6 +74,10 @@ async function saveScore(db, body, now) {
        OR (excluded.score = scores.score AND excluded.time_left > scores.time_left)`,
   ).bind(level.id, body.player, normalizePlayerName(body.name), body.score, body.timeLeft, now).run();
 
+  // A new name also replaces the one shown next to earlier results.
+  await db.prepare("UPDATE scores SET name = ?2 WHERE player = ?1 AND name <> ?2")
+    .bind(body.player, normalizePlayerName(body.name)).run();
+
   const { placement } = await db.prepare(
     `SELECT COUNT(*) + 1 AS placement FROM scores AS other
      JOIN scores AS own ON own.level = ?1 AND own.player = ?2

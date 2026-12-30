@@ -1,11 +1,12 @@
 export const LEADERBOARD_LIMIT = 5;
 
+/** Tidies a typed name; stays empty when nothing was typed. */
+export function cleanPlayerName(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 12).trim();
+}
+
 export function normalizePlayerName(value) {
-  const normalized = String(value ?? "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 12);
-  return normalized || "Хрю";
+  return cleanPlayerName(value) || "Хрю";
 }
 
 export function rankEntries(entries) {

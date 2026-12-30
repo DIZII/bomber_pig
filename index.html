@@ -9,6 +9,9 @@
     />
     <meta name="theme-color" content="#f6c453" />
     <title>Bomber Pig — ферма на взводе</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/pig-32.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="./assets/icons/pig.svg" />
+    <link rel="apple-touch-icon" href="./assets/icons/pig-180.png" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body data-screen="menu">
@@ -39,10 +42,6 @@
               <strong id="levelName">Первый загон</strong>
               <span id="levelTagline">Спокойная разминка у старого забора</span>
             </div>
-            <label class="player-name-wrap" for="playerName">
-              <span>ИГРОК</span>
-              <input id="playerName" type="text" maxlength="12" value="Хрю" autocomplete="nickname" />
-            </label>
           </div>
           <div class="hud" aria-live="polite">
             <div class="hud-item">
@@ -79,6 +78,10 @@
                 <h1 id="overlayTitle">Побег<br /><em>с фермы</em></h1>
                 <p id="overlayText">Найди в сене ключ и ворота, пока фермер не проснулся.</p>
                 <ol class="level-map" id="levelMap" aria-label="Карта побега"></ol>
+                <label class="player-name" id="playerNameField">
+                  <span id="playerNameLabel">ТВОЁ ИМЯ В РЕЙТИНГЕ</span>
+                  <input id="playerName" type="text" maxlength="12" placeholder="Впиши имя" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" spellcheck="false" aria-describedby="playerNameLabel" />
+                </label>
                 <button class="primary-button" id="overlayButton" type="button">БЕЖАТЬ</button>
                 <button class="secondary-button" id="exitButton" type="button" hidden>ВЫЙТИ В МЕНЮ</button>
                 <div class="quick-rules">
@@ -86,7 +89,7 @@
                   <span><canvas class="icon" data-icon="hay" data-size="24" aria-hidden="true"></canvas> В сене ключ и усиления</span>
                   <span><canvas class="icon" data-icon="key" data-size="24" aria-hidden="true"></canvas> Ключ открывает ворота</span>
                 </div>
-                <p class="credits">Сделано с заботой о свинках. Bomber Pig · версия 0.13</p>
+                <p class="credits">Сделано с заботой о свинках. Bomber Pig · версия 0.14</p>
               </div>
             </div>
             <div class="toast" id="gameToast" role="status"></div>

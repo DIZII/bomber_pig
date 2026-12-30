@@ -1,11 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addLeaderboardEntry, normalizePlayerName, rankEntries } from "../src/leaderboard.js";
+import { addLeaderboardEntry, cleanPlayerName, normalizePlayerName, rankEntries } from "../src/leaderboard.js";
 
 test("player names are compact, limited, and never empty", () => {
   assert.equal(normalizePlayerName("  Хрю   Хрю  "), "Хрю Хрю");
   assert.equal(normalizePlayerName("abcdefghijklmnop"), "abcdefghijkl");
   assert.equal(normalizePlayerName("   "), "Хрю");
+});
+
+test("a name nobody typed stays empty, so the game can ask for it", () => {
+  assert.equal(cleanPlayerName(null), "");
+  assert.equal(cleanPlayerName("  "), "");
+  assert.equal(cleanPlayerName(" Маша  и   Медведь"), "Маша и Медве");
+  assert.equal(cleanPlayerName("Одиннадцать букв"), "Одиннадцать");
 });
 
 test("ratings are ordered by score and then remaining time", () => {

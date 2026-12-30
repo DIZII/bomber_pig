@@ -17,7 +17,7 @@ import { createEffects } from "./art/effects.js";
 import { drawBackdrop } from "./art/backdrop.js";
 import { createIcon, paintIcons, setIcon } from "./art/icons.js";
 import { createRenderer } from "./art/renderer.js";
-import { addLeaderboardEntry, normalizePlayerName } from "./leaderboard.js";
+import { addLeaderboardEntry, cleanPlayerName } from "./leaderboard.js";
 import {
   CARDINAL_DIRECTIONS,
   advanceStep,
@@ -60,6 +60,8 @@ const touchBomb = document.querySelector("#touchBomb");
 const toast = document.querySelector("#gameToast");
 const levelMap = document.querySelector("#levelMap");
 const playerNameInput = document.querySelector("#playerName");
+const playerNameField = document.querySelector("#playerNameField");
+const playerNameLabel = document.querySelector("#playerNameLabel");
 const levelName = document.querySelector("#levelName");
 const levelTagline = document.querySelector("#levelTagline");
 const missionNumber = document.querySelector("#missionNumber");
@@ -86,7 +88,10 @@ let controlSequence = 0;
 const LEADERBOARDS_STORAGE_KEY = "bomberPigLeaderboards:v2";
 const OLD_LEADERBOARDS_STORAGE_KEY = "bomberPigLeaderboards:v1";
 const PROGRESS_STORAGE_KEY = "bomberPigProgress:v1";
-const PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName";
+const PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName:v2";
+// The first versions saved the pig's name for everybody who had not chosen another one.
+const OLD_PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName";
+const OLD_DEFAULT_NAME = "Хрю";
 const SELECTED_LEVEL_STORAGE_KEY = "bomberPigSelectedLevel";
 const MUTED_STORAGE_KEY = "bomberPigMuted";
 const PLAYER_ID_STORAGE_KEY = "bomberPigPlayerId";
@@ -96,7 +101,7 @@ const MUSIC_OFF_STORAGE_KEY = "bomberPigMusicOff";
 const game = {
   state: "menu",
   levelIndex: 0,
-  playerName: "Хрю",
+  playerName: "",
   leaderboards: {},
   // Shared results by level: entries, or null when the server did not answer.
   sharedBoards: {},
@@ -211,9 +216,9 @@ function rankingRow(values, className = "") {
 }
 
 /** The server marks own results only right after a save, so later they are matched with this browser's list. */
-function isOwnResult(levelId, { name, score }) {
+function isOwnResult(levelId, { score, timeLeft }) {
   const own = game.leaderboards[levelId];
-  return Array.isArray(own) && own.some((entry) => entry.name === name && entry.score === score);
+  return Array.isArray(own) && own.some((entry) => entry.score === score && Math.abs(entry.timeLeft - timeLeft) <= 1);
 }
 
 function renderLeaderboard() {
@@ -315,6 +320,22 @@ function setSetupLocked(locked) {
   playerNameInput.disabled = locked;
 }
 
+/** Without a name there is nothing to write into the ranking, so the first round asks for one. */
+function takePlayerName() {
+  game.playerName = cleanPlayerName(playerNameInput.value);
+  playerNameInput.value = game.playerName;
+  const missing = !game.playerName;
+  playerNameField.classList.toggle("is-missing", missing);
+  playerNameLabel.textContent = missing ? "СНАЧАЛА ВПИШИ ИМЯ" : "ТВОЁ ИМЯ В РЕЙТИНГЕ";
+  if (missing) playerNameInput.focus();
+  return !missing;
+}
+
+function loadPlayerName() {
+  const old = cleanPlayerName(localStorage.getItem(OLD_PLAYER_NAME_STORAGE_KEY));
+  return cleanPlayerName(localStorage.getItem(PLAYER_NAME_STORAGE_KEY)) || (old === OLD_DEFAULT_NAME ? "" : old);
+}
+
 function showLevelMenu() {
   const level = currentLevel();
   refreshSharedBoard(level.id);
@@ -366,9 +387,8 @@ function resetGame() {
 }
 
 function startGame() {
+  if (!takePlayerName()) return;
   audio.unlock();
-  game.playerName = normalizePlayerName(playerNameInput.value);
-  playerNameInput.value = game.playerName;
   try {
     localStorage.setItem(PLAYER_NAME_STORAGE_KEY, game.playerName);
     localStorage.setItem(SELECTED_LEVEL_STORAGE_KEY, currentLevel().id);
@@ -398,7 +418,10 @@ function showOverlay({ kicker, title, text, button, canExit = false }) {
   overlay.classList.toggle("is-result", game.state === "won" || game.state === "lost");
   overlay.classList.add("is-visible");
   levelMap.hidden = game.state === "paused";
-  overlayButton.focus({ preventScroll: true });
+  playerNameField.hidden = game.state !== "menu";
+  // A phone would answer with its keyboard, so only a mouse and keyboard player starts in the field.
+  const askName = game.state === "menu" && !playerNameInput.value && window.matchMedia("(pointer: fine)").matches;
+  (askName ? playerNameInput : overlayButton).focus({ preventScroll: true });
 }
 
 function hideOverlay() {
@@ -897,7 +920,11 @@ overlayButton.addEventListener("click", () => {
 exitButton.addEventListener("click", exitToMenu);
 
 playerNameInput.addEventListener("change", () => {
-  playerNameInput.value = normalizePlayerName(playerNameInput.value);
+  playerNameInput.value = cleanPlayerName(playerNameInput.value);
+});
+playerNameInput.addEventListener("keydown", (event) => {
+  // Enter also confirms a suggestion of an on-screen keyboard; that one is not a start.
+  if (event.key === "Enter" && !event.isComposing) overlayButton.click();
 });
 
 pauseButton.addEventListener("click", () => togglePause());
@@ -981,7 +1008,7 @@ document.addEventListener("visibilitychange", () => {
 game.leaderboards = readStored(LEADERBOARDS_STORAGE_KEY);
 game.progress = loadProgress();
 try {
-  game.playerName = normalizePlayerName(localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || "Хрю");
+  game.playerName = loadPlayerName();
   setLook({
     pixel: localStorage.getItem(STYLE_STORAGE_KEY) === "pixel",
     night: localStorage.getItem(NIGHT_STORAGE_KEY) === "true",
@@ -992,7 +1019,7 @@ try {
   const savedLevelIndex = LEVELS.findIndex((level) => level.id === savedLevelId);
   if (savedLevelIndex >= 0 && isLevelUnlocked(game.progress, LEVELS, savedLevelIndex)) game.levelIndex = savedLevelIndex;
 } catch {
-  game.playerName = "Хрю";
+  game.playerName = "";
   setLook({ pixel: false, night: false });
 }
 playerNameInput.value = game.playerName;

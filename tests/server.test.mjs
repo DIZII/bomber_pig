@@ -52,6 +52,15 @@ test("a player keeps only the best result", async () => {
   assert.deepEqual(better.entries, [{ name: "Анна", score: escapeScore(950, 110), timeLeft: 110, mine: true }]);
 });
 
+test("a new name replaces the old one everywhere, even after a weaker result", async () => {
+  const { send, play } = await createServer();
+  await play(1, "Хрю", 900, 100);
+  await play(2, "Хрю", 800, 100);
+  await play(1, "Аня", 300, 60, { level: LEVELS[1] });
+  const { body } = await send("GET", `/scores?level=${LEVEL.id}`);
+  assert.deepEqual(body.entries.map(({ name }) => name), ["Аня", "Хрю"]);
+});
+
 test("a run is spent once and only on its own level", async () => {
   const { send, play } = await createServer();
   const { result } = await play(1, "Аня", 500, 100);

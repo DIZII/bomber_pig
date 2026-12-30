@@ -73,7 +73,7 @@ jobs:
         run: |
           mkdir -p preview/assets
           cp -r ../index.html ../styles.css ../src preview/
-          cp -r ../assets/fonts preview/assets/
+          cp -r ../assets/fonts ../assets/icons preview/assets/
           echo 'export const LEADERBOARD_URL = location.origin;' > preview/src/config.js
 
       - name: Publish
