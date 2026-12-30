@@ -65,8 +65,10 @@ export function createEffects({ calm = false } = {}) {
     offset(time) {
       return { x: Math.sin(time * 71) * shake, y: Math.cos(time * 57) * shake };
     },
-    draw(ctx) {
+    /** Labels can be drawn apart, because small letters need full resolution. */
+    draw(ctx, { labels = true, shapes = true } = {}) {
       for (const particle of particles) {
+        if (particle.kind === "text" ? !labels : !shapes) continue;
         const left = 1 - particle.age / particle.life;
         ctx.save();
         ctx.translate(particle.x, particle.y);

@@ -12,26 +12,22 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body data-screen="menu">
-    <div class="farm-sky" aria-hidden="true">
-      <span class="cloud cloud-one"></span>
-      <span class="cloud cloud-two"></span>
-      <span class="sun"></span>
-    </div>
+    <canvas class="backdrop" id="backdrop" aria-hidden="true"></canvas>
 
     <main class="page-shell">
       <header class="brand-bar">
         <a class="brand" href="./" aria-label="Bomber Pig — на главную">
-          <span class="brand-pig" aria-hidden="true"><i></i></span>
+          <canvas class="icon" data-icon="pig" data-size="46" aria-hidden="true"></canvas>
           <span class="brand-copy">
             <strong>BOMBER <em>PIG</em></strong>
-            <small>ФЕРМА НА ВЗВОДЕ</small>
+            <small>ПОБЕГ С ФЕРМЫ</small>
           </span>
         </a>
         <div class="header-actions">
-          <span class="classic-badge">ПОБЕГ С ФЕРМЫ</span>
-          <button class="icon-button" id="soundButton" type="button" aria-label="Выключить звук" title="Все звуки">🔊</button>
-          <button class="icon-button" id="musicButton" type="button" aria-label="Выключить музыку" title="Музыка">♪</button>
-          <button class="icon-button" id="pauseButton" type="button" aria-label="Пауза" title="Пауза">Ⅱ</button>
+          <button class="icon-button" id="styleButton" type="button" aria-label="Включить пиксельный стиль" title="Сменить стиль"><canvas class="icon" data-icon="brush" data-size="24" aria-hidden="true"></canvas></button>
+          <button class="icon-button" id="soundButton" type="button" aria-label="Выключить звук" title="Все звуки"><canvas class="icon" data-icon="sound" data-size="24" aria-hidden="true"></canvas></button>
+          <button class="icon-button" id="musicButton" type="button" aria-label="Выключить музыку" title="Музыка"><canvas class="icon" data-icon="music" data-size="24" aria-hidden="true"></canvas></button>
+          <button class="icon-button" id="pauseButton" type="button" aria-label="Пауза" title="Пауза"><canvas class="icon" data-icon="pause" data-size="24" aria-hidden="true"></canvas></button>
         </div>
       </header>
 
@@ -49,24 +45,27 @@
           </div>
           <div class="hud" aria-live="polite">
             <div class="hud-item">
-              <span class="hud-icon heart">♥</span>
+              <canvas class="icon" data-icon="heart" data-size="28" aria-hidden="true"></canvas>
               <span><small>ЖИЗНИ</small><strong id="livesValue">3</strong></span>
             </div>
             <div class="hud-item">
-              <span class="hud-icon bomb-dot"></span>
+              <canvas class="icon" data-icon="bomb" data-size="28" aria-hidden="true"></canvas>
               <span><small>БОМБЫ</small><strong id="bombsValue">1</strong></span>
             </div>
             <div class="hud-item">
-              <span class="hud-icon flame">♨</span>
+              <canvas class="icon" data-icon="flame" data-size="28" aria-hidden="true"></canvas>
               <span><small>ОГОНЬ</small><strong id="rangeValue">2</strong></span>
             </div>
-            <div class="hud-item hud-score">
+            <div class="hud-item">
+              <canvas class="icon" data-icon="star" data-size="28" aria-hidden="true"></canvas>
               <span><small>СЧЁТ</small><strong id="scoreValue">00000</strong></span>
             </div>
             <div class="hud-item">
+              <canvas class="icon" data-icon="clock" data-size="28" aria-hidden="true"></canvas>
               <span><small>ВРЕМЯ</small><strong id="timeValue">03:00</strong></span>
             </div>
             <div class="hud-item">
+              <canvas class="icon" data-icon="key" data-size="28" aria-hidden="true"></canvas>
               <span><small>КЛЮЧ</small><strong id="keyValue">НЕТ</strong></span>
             </div>
           </div>
@@ -79,14 +78,12 @@
                 <h1 id="overlayTitle">Побег<br /><em>с фермы</em></h1>
                 <p id="overlayText">Найди в сене ключ и ворота, пока фермер не проснулся.</p>
                 <ol class="level-map" id="levelMap" aria-label="Карта побега"></ol>
-                <button class="primary-button" id="overlayButton" type="button">
-                  <span>▶</span> НАЧАТЬ ИГРУ
-                </button>
+                <button class="primary-button" id="overlayButton" type="button">БЕЖАТЬ</button>
                 <button class="secondary-button" id="exitButton" type="button" hidden>ВЫЙТИ В МЕНЮ</button>
                 <div class="quick-rules">
-                  <span>💣 Бомбы взрываются крестом</span>
-                  <span>🌾 В сене ключ и усиления</span>
-                  <span>🔑 Ключ открывает ворота</span>
+                  <span><canvas class="icon" data-icon="bomb" data-size="24" aria-hidden="true"></canvas> Бомбы взрываются крестом</span>
+                  <span><canvas class="icon" data-icon="hay" data-size="24" aria-hidden="true"></canvas> В сене ключ и усиления</span>
+                  <span><canvas class="icon" data-icon="key" data-size="24" aria-hidden="true"></canvas> Ключ открывает ворота</span>
                 </div>
               </div>
             </div>
@@ -96,12 +93,12 @@
 
         <section class="touch-controls" aria-label="Сенсорное управление">
           <div class="d-pad" id="dPad" aria-label="Кнопки движения">
-            <button type="button" data-direction="up" aria-label="Вверх">▲</button>
-            <button type="button" data-direction="left" aria-label="Влево">◀</button>
-            <button type="button" data-direction="down" aria-label="Вниз">▼</button>
-            <button type="button" data-direction="right" aria-label="Вправо">▶</button>
+            <button type="button" data-direction="up" aria-label="Вверх"><i></i></button>
+            <button type="button" data-direction="left" aria-label="Влево"><i></i></button>
+            <button type="button" data-direction="down" aria-label="Вниз"><i></i></button>
+            <button type="button" data-direction="right" aria-label="Вправо"><i></i></button>
           </div>
-          <button class="touch-bomb" id="touchBomb" type="button" aria-label="Поставить бомбу"><span>💣</span> БОМБА</button>
+          <button class="touch-bomb" id="touchBomb" type="button" aria-label="Поставить бомбу"><canvas class="icon" data-icon="bomb" data-size="44" aria-hidden="true"></canvas>БОМБА</button>
         </section>
 
         <section class="below-game">
@@ -148,7 +145,7 @@
     <footer>
       <span>Сделано с заботой о свинках</span>
       <span>Графика и музыка нарисованы и сыграны кодом</span>
-      <span>Bomber Pig · версия 0.10</span>
+      <span>Bomber Pig · версия 0.11</span>
     </footer>
 
     <script type="module" src="./src/game.js"></script>

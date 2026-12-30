@@ -1,4 +1,4 @@
-import { OUTLINE, blob, box, shadow, shape } from "./shapes.js";
+import { OUTLINE, blob, box, rect, shadow, shape } from "./shapes.js";
 
 // Scenery is drawn from the top left corner of a 48 px cell.
 // Walls are tall dark blocks and floors stay pale, so a path always reads at a glance.
@@ -17,8 +17,7 @@ const noise = (col, row, salt = 0) => {
 
 export function drawFloor(ctx, theme, col, row) {
   const { floor, detail, wall } = THEMES[theme];
-  ctx.fillStyle = floor[(col + row) % 2];
-  ctx.fillRect(0, 0, 48, 48);
+  rect(ctx, 0, 0, 48, 48, floor[(col + row) % 2]);
   const pick = noise(col, row);
   const x = 10 + noise(col, row, 1) * 26;
   const y = 12 + noise(col, row, 2) * 24;
@@ -129,7 +128,7 @@ export function drawGate(ctx, open, time) {
   blob(ctx, 24, 29.5, 2, 2, OUTLINE, 0);
 }
 
-const ICONS = {
+export const UPGRADE_ICONS = {
   bomb(ctx) {
     blob(ctx, -5, 2, 5, 7, "#f08a34", 1.8);
     blob(ctx, 5, 2, 5, 7, "#f08a34", 1.8);
@@ -160,7 +159,7 @@ export function drawItem(ctx, type, time) {
   } else {
     blob(ctx, 0, 0, 15.5, 15.5, ITEM_COLORS[type], 2.2);
     blob(ctx, 0, 0, 12.8, 12.8, null, 1.6, 0, "rgba(255, 255, 255, .8)");
-    ICONS[type]?.(ctx);
+    UPGRADE_ICONS[type]?.(ctx);
   }
   ctx.restore();
 }
@@ -197,7 +196,7 @@ export function drawBlast(ctx, life, time, seed) {
   for (const [radius, color] of [[26, "#ef5b34"], [20.5, "#ff9a35"], [14, "#ffd95a"], [7, "#fffbe0"]]) {
     const spread = radius * 0.42 * size;
     const petal = Math.max(0, radius * 0.66 * size + wobble * size);
-    ctx.fillStyle = color;
+    rect(ctx, 0, 0, 0, 0, color);
     ctx.beginPath();
     for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
       ctx.moveTo(dx * spread + petal, dy * spread);

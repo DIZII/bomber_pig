@@ -11,6 +11,8 @@ import {
 import { KEY_DIRECTIONS, directionFromOffset, isGameKeyEvent } from "./input.js";
 import { createAudio } from "./audio.js";
 import { createEffects } from "./art/effects.js";
+import { drawBackdrop } from "./art/backdrop.js";
+import { createIcon, paintIcons, setIcon } from "./art/icons.js";
 import { createRenderer } from "./art/renderer.js";
 import { addLeaderboardEntry, normalizePlayerName } from "./leaderboard.js";
 import {
@@ -49,6 +51,8 @@ const exitButton = document.querySelector("#exitButton");
 const dPad = document.querySelector("#dPad");
 const pauseButton = document.querySelector("#pauseButton");
 const soundButton = document.querySelector("#soundButton");
+const styleButton = document.querySelector("#styleButton");
+const backdrop = document.querySelector("#backdrop");
 const musicButton = document.querySelector("#musicButton");
 const touchBomb = document.querySelector("#touchBomb");
 const toast = document.querySelector("#gameToast");
@@ -80,6 +84,7 @@ const PROGRESS_STORAGE_KEY = "bomberPigProgress:v1";
 const PLAYER_NAME_STORAGE_KEY = "bomberPigPlayerName";
 const SELECTED_LEVEL_STORAGE_KEY = "bomberPigSelectedLevel";
 const MUTED_STORAGE_KEY = "bomberPigMuted";
+const STYLE_STORAGE_KEY = "bomberPigStyle";
 const MUSIC_OFF_STORAGE_KEY = "bomberPigMusicOff";
 const game = {
   state: "menu",
@@ -106,6 +111,7 @@ const game = {
   turnBufferTime: 0,
   muted: false,
   musicOff: false,
+  pixelStyle: false,
   toastTimer: 0,
   resultShownAt: -Infinity,
 };
@@ -199,6 +205,7 @@ function updateLevelInterface() {
   updateMission();
   renderLeaderboard();
   renderLevelMap();
+  drawBackdrop(backdrop, level.theme, game.pixelStyle);
 }
 
 function renderLevelMap() {
@@ -208,7 +215,7 @@ function renderLevelMap() {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = unlocked ? level.icon : "🔒";
+    button.append(createIcon(unlocked ? level.theme : "lock", 28, game.pixelStyle));
     button.disabled = !unlocked;
     button.title = unlocked ? level.name : "Сначала сбеги с предыдущего уровня";
     button.setAttribute("aria-label", `Уровень ${level.number}. ${level.name}${unlocked ? "" : ", закрыт"}${completed ? ", пройден" : ""}`);
@@ -300,7 +307,7 @@ function startGame() {
   setState("playing");
   game.advanceAfterWin = false;
   setSetupLocked(true);
-  pauseButton.textContent = "Ⅱ";
+  setIcon(pauseButton, "pause", game.pixelStyle);
   hideOverlay();
   canvas.focus({ preventScroll: true });
   window.scrollTo(0, 0);
@@ -313,7 +320,7 @@ function showOverlay({ kicker, title, text, button, canExit = false }) {
   overlayKicker.textContent = kicker;
   overlayTitle.innerHTML = title;
   overlayText.textContent = text;
-  overlayButton.innerHTML = `<span>▶</span> ${button}`;
+  overlayButton.textContent = button;
   exitButton.hidden = !canExit;
   overlay.classList.toggle("is-result", game.state === "won" || game.state === "lost");
   overlay.classList.add("is-visible");
@@ -337,11 +344,11 @@ function togglePause(forcePause = false) {
       button: "ПРОДОЛЖИТЬ",
       canExit: true,
     });
-    pauseButton.textContent = "▶";
+    setIcon(pauseButton, "play", game.pixelStyle);
   } else {
     setState("playing");
     hideOverlay();
-    pauseButton.textContent = "Ⅱ";
+    setIcon(pauseButton, "pause", game.pixelStyle);
     game.lastFrame = performance.now();
     canvas.focus({ preventScroll: true });
   }
@@ -350,7 +357,7 @@ function togglePause(forcePause = false) {
 function exitToMenu() {
   setState("menu");
   game.advanceAfterWin = false;
-  pauseButton.textContent = "Ⅱ";
+  setIcon(pauseButton, "pause", game.pixelStyle);
   setSetupLocked(false);
   resetGame();
   showLevelMenu();
@@ -826,7 +833,7 @@ touchBomb.addEventListener("pointerdown", (event) => {
 function setMuted(muted) {
   game.muted = muted;
   audio.setMuted(muted);
-  soundButton.textContent = muted ? "🔇" : "🔊";
+  setIcon(soundButton, muted ? "mute" : "sound", game.pixelStyle);
   soundButton.setAttribute("aria-label", muted ? "Включить все звуки" : "Выключить все звуки");
 }
 
@@ -836,6 +843,27 @@ function setMusicOff(musicOff) {
   musicButton.classList.toggle("is-off", musicOff);
   musicButton.setAttribute("aria-label", musicOff ? "Включить музыку" : "Выключить музыку");
 }
+
+function setPixelStyle(pixelStyle) {
+  game.pixelStyle = pixelStyle;
+  document.documentElement.dataset.style = pixelStyle ? "pixel" : "cartoon";
+  styleButton.setAttribute("aria-label", pixelStyle ? "Включить мультяшный стиль" : "Включить пиксельный стиль");
+  renderer.setPixel(pixelStyle);
+  paintIcons(document, pixelStyle);
+  drawBackdrop(backdrop, currentLevel().theme, pixelStyle);
+}
+
+styleButton.addEventListener("click", () => {
+  setPixelStyle(!game.pixelStyle);
+  try {
+    localStorage.setItem(STYLE_STORAGE_KEY, game.pixelStyle ? "pixel" : "cartoon");
+  } catch {
+    // Local persistence is optional.
+  }
+  if (game.state === "playing") canvas.focus({ preventScroll: true });
+});
+
+window.addEventListener("resize", () => drawBackdrop(backdrop, currentLevel().theme, game.pixelStyle));
 
 function saveSoundSettings() {
   try {
@@ -870,6 +898,7 @@ game.leaderboards = readStored(LEADERBOARDS_STORAGE_KEY);
 game.progress = loadProgress();
 try {
   game.playerName = normalizePlayerName(localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || "Хрю");
+  setPixelStyle(localStorage.getItem(STYLE_STORAGE_KEY) === "pixel");
   setMuted(localStorage.getItem(MUTED_STORAGE_KEY) === "true");
   setMusicOff(localStorage.getItem(MUSIC_OFF_STORAGE_KEY) === "true");
   const savedLevelId = localStorage.getItem(SELECTED_LEVEL_STORAGE_KEY);
@@ -877,6 +906,7 @@ try {
   if (savedLevelIndex >= 0 && isLevelUnlocked(game.progress, LEVELS, savedLevelIndex)) game.levelIndex = savedLevelIndex;
 } catch {
   game.playerName = "Хрю";
+  setPixelStyle(false);
 }
 playerNameInput.value = game.playerName;
 setState("menu");
