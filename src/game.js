@@ -16,6 +16,7 @@ import {
   createGridActor,
   getActorCell,
   getRenderPosition,
+  tryReverseStep,
   tryStartStep,
 } from "./grid-motion.js";
 
@@ -60,7 +61,7 @@ const DIRECTION_NAMES = Object.freeze({
   "-1,0": "left",
   "1,0": "right",
 });
-const TURN_BUFFER_SECONDS = 0.34;
+const TURN_BUFFER_SECONDS = 0.22;
 const RESULT_CLICK_GUARD_MS = 600;
 const COW_CHARGE_BOOST = 1.45;
 const ESCAPE_BONUS = 500;
@@ -430,10 +431,6 @@ function updateHud() {
   hud.time.textContent = formatClock(game.time);
 }
 
-function cellAt(entity) {
-  return getActorCell(entity);
-}
-
 function bombAt(col, row) {
   return game.bombs.find((bomb) => bomb.col === col && bomb.row === row);
 }
@@ -476,6 +473,20 @@ function movementCandidates() {
   return [game.queuedDirection, ...held.filter((direction) => direction !== game.queuedDirection)];
 }
 
+/** Turns the pig around at once when the freshest input points back. */
+function reversePlayerStep(player) {
+  const [name] = movementCandidates();
+  const wanted = CARDINAL_DIRECTIONS[name];
+  if (!wanted || !player.moving) return;
+  if (wanted.x !== -player.direction.x || wanted.y !== -player.direction.y) return;
+  if (!tryReverseStep(player, canEnterCell)) return;
+  player.facing = name;
+  if (game.queuedDirection === name) {
+    game.queuedDirection = null;
+    game.turnBufferTime = 0;
+  }
+}
+
 function startPlayerStep(player) {
   for (const name of movementCandidates()) {
     const direction = CARDINAL_DIRECTIONS[name];
@@ -496,6 +507,7 @@ function updatePlayer(delta) {
     game.turnBufferTime = Math.max(0, game.turnBufferTime - delta);
     if (game.turnBufferTime === 0) game.queuedDirection = null;
   }
+  reversePlayerStep(player);
   let remainingDistance = player.speed * delta;
   let steps = 0;
   while (remainingDistance > 0 && steps < 4) {
@@ -651,7 +663,7 @@ function updateHazards(delta) {
 }
 
 function collectItems() {
-  const playerCell = cellAt(game.player);
+  const playerCell = getActorCell(game.player, { nearest: true });
   game.items = game.items.filter((item) => {
     if (item.col !== playerCell.col || item.row !== playerCell.row) return true;
     if (item.type === "bomb") {
@@ -676,7 +688,7 @@ function collectItems() {
 
 function checkExit() {
   if (!game.exit) return;
-  const playerCell = cellAt(game.player);
+  const playerCell = getActorCell(game.player, { nearest: true });
   if (playerCell.col !== game.exit.col || playerCell.row !== game.exit.row) return;
   if (game.hasKey) finishGame(true);
   else if (game.toastTimer <= 0) showToast("Заперто. Найди ключ в сене");
