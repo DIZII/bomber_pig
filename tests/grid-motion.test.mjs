@@ -7,6 +7,7 @@ import {
   createGridActor,
   getActorCell,
   getRenderPosition,
+  tryReverseStep,
   tryStartStep,
 } from "../src/grid-motion.js";
 
@@ -108,4 +109,32 @@ test("enemy reverses in a dead end and stops when fully enclosed", () => {
     CARDINAL_DIRECTIONS.down,
   );
   assert.equal(chooseGridEnemyDirection(actor, () => false, () => 0), null);
+});
+
+test("a step turns around at once without a visible jump", () => {
+  const actor = createGridActor(1, 1, { speed: 1 });
+  tryStartStep(actor, CARDINAL_DIRECTIONS.right, () => true);
+  advanceStep(actor, 0.25);
+  const before = getRenderPosition(actor);
+  assert.equal(tryReverseStep(actor, () => true), true);
+  assert.deepEqual(getRenderPosition(actor), before);
+  assert.deepEqual(getActorCell(actor, { nearest: true }), { col: 1, row: 1 });
+  assert.equal(advanceStep(actor, 0.25), 0);
+  assert.equal(actor.moving, false);
+  assert.deepEqual(getActorCell(actor), { col: 1, row: 1 });
+});
+
+test("a blocked cell can be re-entered only while the actor still stands in it", () => {
+  const start = () => {
+    const actor = createGridActor(1, 1);
+    tryStartStep(actor, CARDINAL_DIRECTIONS.down, () => true);
+    return actor;
+  };
+  const near = start();
+  advanceStep(near, 0.4);
+  assert.equal(tryReverseStep(near, () => false), true);
+  const far = start();
+  advanceStep(far, 0.6);
+  assert.equal(tryReverseStep(far, () => false), false);
+  assert.equal(tryReverseStep(createGridActor(1, 1), () => true), false);
 });

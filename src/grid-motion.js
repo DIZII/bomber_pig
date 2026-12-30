@@ -102,6 +102,29 @@ export function tryStartStep(actor, direction, canEnter) {
 }
 
 /**
+ * Turns an unfinished step around on the spot, keeping the visible position.
+ * The actor may always return to a cell it has not visibly left yet.
+ */
+export function tryReverseStep(actor, canEnter) {
+  if (typeof canEnter !== "function") throw new TypeError("canEnter must be a function");
+  if (!actor.moving) return false;
+
+  const { fromCol, fromRow, targetCol, targetRow, progress } = actor;
+  const direction = asCardinalDirection({ x: fromCol - targetCol, y: fromRow - targetRow });
+  if (progress >= 0.5 && !canEnter(fromCol, fromRow, actor, direction)) return false;
+
+  actor.col = targetCol;
+  actor.row = targetRow;
+  actor.fromCol = targetCol;
+  actor.fromRow = targetRow;
+  actor.targetCol = fromCol;
+  actor.targetRow = fromRow;
+  actor.direction = direction;
+  actor.progress = 1 - progress;
+  return true;
+}
+
+/**
  * Advances the current centre-to-centre step by a distance measured in cells.
  * Any distance left after reaching the target centre is returned to the caller.
  */
